@@ -9,6 +9,11 @@ public static class TestPaths
 
     public static string SampleRules => Path.Combine(SamplesRoot, "rules");
 
+    /// <summary>Frozen copy of the former pre-order rule (output kind "rows") with its mock answers and expected CSV.</summary>
+    public static string RowsRoot => Path.Combine(AppContext.BaseDirectory, "Fixtures", "rows");
+
+    public static string RowsRules => Path.Combine(RowsRoot, "rules");
+
     public static string Fixture(string file) => Path.Combine(AppContext.BaseDirectory, "Fixtures", file);
 }
 

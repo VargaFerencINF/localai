@@ -33,10 +33,10 @@ public sealed record LlmRequest
 }
 
 public sealed record LlmResponse(string Content, TimeSpan Duration, string? Model = null, int? PromptTokens = null, int? CompletionTokens = null,
-    double? TokensPerSecond = null);
+    double? TokensPerSecond = null, int? CachedTokens = null, decimal? CostUsd = null);
 
 /// <summary>Token counts and generation speed of the LLM call(s) of one job (Teljesítmény page, job details).</summary>
-public sealed record LlmUsage(int? PromptTokens, int? OutputTokens, double? TokensPerSecond, string? Model)
+public sealed record LlmUsage(int? PromptTokens, int? OutputTokens, double? TokensPerSecond, string? Model, decimal? CostUsd = null)
 {
     /// <summary>Sums the calls; the speed is weighted by the output tokens of each call.</summary>
     public static LlmUsage? From(params LlmResponse?[] responses)
@@ -49,7 +49,8 @@ public sealed record LlmUsage(int? PromptTokens, int? OutputTokens, double? Toke
         double? speed = timed.Count == 0 ? null
             : timed.Sum(c => (double)c.CompletionTokens!.Value) / timed.Sum(c => c.CompletionTokens!.Value / c.TokensPerSecond!.Value);
         return new LlmUsage(Sum(c => c.PromptTokens), Sum(c => c.CompletionTokens), speed is null ? null : Math.Round(speed.Value, 1),
-            calls.Select(c => c.Model).LastOrDefault(m => m is not null));
+            calls.Select(c => c.Model).LastOrDefault(m => m is not null),
+            calls.Any(c => c.CostUsd is not null) ? calls.Sum(c => c.CostUsd ?? 0) : null);
     }
 }
 
@@ -72,6 +73,24 @@ public enum LlmErrorKind
     /// <summary>HTTP 4xx (e.g. unknown model). Counts as an attempt.</summary>
     ClientError,
 
+    /// <summary>HTTP 429. Counts as an attempt; the server's retry-after is respected.</summary>
+    RateLimited,
+
+    /// <summary>The model declined to answer. Trying again would not help: the job fails at once.</summary>
+    Refused,
+
+    /// <summary>The usage allowance is used up until <see cref="LlmTransportException.ResumeAt"/>. Processing pauses.</summary>
+    UsageLimit,
+
+    /// <summary>Not signed in or wrong key. Processing pauses until somebody fixes it.</summary>
+    AuthRequired,
+
+    /// <summary>No credit left at the provider. Processing pauses until somebody fixes it.</summary>
+    Billing,
+
+    /// <summary>The monthly cost limit set in the program is reached. Processing pauses.</summary>
+    BudgetReached,
+
     /// <summary>Anything else (malformed envelope, missing mock answer). Counts as an attempt.</summary>
     Other,
 }
@@ -80,6 +99,15 @@ public enum LlmErrorKind
 public sealed class LlmTransportException(LlmErrorKind kind, string message, Exception? inner = null) : Exception(message, inner)
 {
     public LlmErrorKind Kind { get; } = kind;
+
+    /// <summary>When the provider accepts calls again (usage limit), if known.</summary>
+    public DateTimeOffset? ResumeAt { get; init; }
+
+    /// <summary>Minimum wait asked for by the provider (HTTP retry-after).</summary>
+    public TimeSpan? RetryAfter { get; init; }
+
+    /// <summary>True when no job can succeed until the reason is gone: the whole queue pauses and no attempt is lost.</summary>
+    public bool BlocksProvider => Kind is LlmErrorKind.UsageLimit or LlmErrorKind.AuthRequired or LlmErrorKind.Billing or LlmErrorKind.BudgetReached;
 
     /// <summary>When true the job should not lose an attempt and the worker should pause.</summary>
     public bool IsOutage => Kind is LlmErrorKind.Unreachable or LlmErrorKind.Configuration;

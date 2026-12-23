@@ -13,6 +13,9 @@ public static class RuleSchemaBuilder
 
     public static JsonObject Build(RuleOutput output)
     {
+        if (output.Kind == OutputKind.Order)
+            return OrderSchema.Build(output.FieldDescriptions);
+
         var properties = new JsonObject();
         foreach (var column in output.Columns)
             properties[column.Name] = BuildColumn(column);

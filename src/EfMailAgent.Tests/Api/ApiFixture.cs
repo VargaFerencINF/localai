@@ -34,12 +34,12 @@ public sealed class ApiFixture : IAsyncDisposable
         var appSettings = new AppSettings();
         appSettings.Server.Token = TokenGenerator.NewToken();
         appSettings.Llm.Provider = LlmProviders.Mock;
-        appSettings.Llm.MockDir = Path.Combine(TestPaths.SamplesRoot, "mock-responses");
+        appSettings.Llm.MockDir = Path.Combine(TestPaths.RowsRoot, "mock-responses");
         appSettings.Llm.MockDelayMs = 0;
         appSettings.Worker.IdlePollMilliseconds = 100;
         configure?.Invoke(appSettings);
         var settings = new EffectiveSettings(new DataDirectory(temp.Path, DataDirectorySource.CommandLine), appSettings);
-        SettingsBootstrapper.CopyDirectory(TestPaths.SampleRules, settings.RulesDir);
+        SettingsBootstrapper.CopyDirectory(TestPaths.RowsRules, settings.RulesDir);
         SettingsBootstrapper.WriteAtomic(settings.SettingsFile, System.Text.Json.JsonSerializer.Serialize(appSettings));
 
         var app = ApiHost.Build(settings, new LoggerConfiguration().CreateLogger(), builder => builder.WebHost.UseTestServer());

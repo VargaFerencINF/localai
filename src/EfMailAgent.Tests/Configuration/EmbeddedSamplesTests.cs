@@ -22,7 +22,7 @@ public class EmbeddedSamplesTests
         Assert.True(File.Exists(tmp.Combine("data", "rules", "_base", "system.md")));
         var set = RuleLoader.LoadAll(settings.RulesDir);
         Assert.DoesNotContain(set.Issues, i => !i.IsWarning);
-        Assert.Contains(set.Rules, r => r.Id == "eloreendeles" && r.Enabled && r.Skills.Count == 2);
+        Assert.Contains(set.Rules, r => r.Id == "eloreendeles" && r.Enabled && r.Skills.Count == 1);
     }
 
     [Fact]

@@ -153,6 +153,8 @@ internal static class TestRuleCommand
             output.WriteLine($"Megjegyzés / hiba: {final.LastError}");
         if (result.Result == AttemptResult.RetryScheduled)
             output.WriteLine("Az újrapróbálást a futó szolgáltatás végzi el.");
+        if (result.Result == AttemptResult.PausedByProvider)
+            output.WriteLine($"A feldolgozás szünetel, a feladat a sorban maradt: {result.Error}");
         if (result.Result == AttemptResult.PausedForOutage)
             output.WriteLine("Az LLM nem érhető el; a feladat a sorban maradt, a szolgáltatás később feldolgozza.");
 

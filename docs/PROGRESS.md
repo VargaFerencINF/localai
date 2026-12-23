@@ -410,3 +410,8 @@
 ## AI providers, step 1: sample data (2026-12-23)
 - 152 invented items, 25 partners, 40 `.eml` letters with expected results in `samples/generated/`, common order schema,
   consistency tests (474 C# tests green). No program code changed. Next: step 2, common core.
+
+## AI providers, step 2: common core (2026-12-23)
+- `kind: order` rules, new sample prompt, provider pause, export guard, per-call log (migration 4), overview banner.
+- The former sample rule is frozen in `src/EfMailAgent.Tests/Fixtures/rows`, its tests still run unchanged.
+- Not verified: the new prompt with a real model. Next: step 3, prompt package export / import.

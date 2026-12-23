@@ -98,6 +98,9 @@ public static partial class PromptBuilder
     /// <summary>Step 4 of the prompt: the columns in plain Hungarian, derived from rule.yaml.</summary>
     public static string BuildFieldList(RuleOutput output)
     {
+        if (output.Kind == OutputKind.Order)
+            return OrderSchema.BuildFieldList(output.FieldDescriptions);
+
         var sb = new StringBuilder();
         sb.Append("## A kinyerendő mezők\n\n");
         sb.Append($"A válasz egy JSON objektum, amelynek \"{output.RowsPath}\" tömbjében minden elem egy sor, pontosan a következő mezőkkel:\n\n");

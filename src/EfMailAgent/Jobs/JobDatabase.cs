@@ -59,6 +59,36 @@ public sealed class JobDatabase
         ALTER TABLE jobs ADD COLUMN tokens_per_sec REAL;
         ALTER TABLE jobs ADD COLUMN llm_model TEXT;
         """,
+        // 4: switchable providers: export guard, one row per LLM call (tokens, cost), pause state of the provider
+        """
+        ALTER TABLE jobs ADD COLUMN provider TEXT;
+        ALTER TABLE jobs ADD COLUMN cost_usd REAL;
+        ALTER TABLE jobs ADD COLUMN export_started_at TEXT;
+        ALTER TABLE jobs ADD COLUMN exported_at TEXT;
+        UPDATE jobs SET exported_at = finished_at WHERE output_file IS NOT NULL AND status IN ('done', 'needs_review');
+        CREATE TABLE llm_calls (
+            id            INTEGER PRIMARY KEY AUTOINCREMENT,
+            job_id        TEXT,
+            provider      TEXT NOT NULL,
+            model         TEXT,
+            input_tokens  INTEGER,
+            cached_tokens INTEGER,
+            output_tokens INTEGER,
+            cost_usd      REAL,
+            duration_ms   INTEGER NOT NULL,
+            error_kind    TEXT,
+            created_at    TEXT NOT NULL
+        );
+        CREATE INDEX ix_llm_calls_created ON llm_calls (created_at);
+        CREATE TABLE provider_state (
+            id       INTEGER PRIMARY KEY CHECK (id = 1),
+            provider TEXT NOT NULL,
+            kind     TEXT NOT NULL,
+            message  TEXT NOT NULL,
+            since    TEXT NOT NULL,
+            until    TEXT
+        );
+        """,
     ];
 
     private readonly string _connectionString;

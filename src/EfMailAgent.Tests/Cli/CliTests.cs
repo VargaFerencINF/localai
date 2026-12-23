@@ -70,7 +70,7 @@ public class CliTests
 
     /// <summary>Rules folder is pre-filled so tests do not depend on locating the repository's samples.</summary>
     private static void SeedRules(TempDir tmp) =>
-        EfMailAgent.Configuration.SettingsBootstrapper.CopyDirectory(TestPaths.SampleRules, tmp.Combine("data", "rules"));
+        EfMailAgent.Configuration.SettingsBootstrapper.CopyDirectory(TestPaths.RowsRules, tmp.Combine("data", "rules"));
 
     private static async Task<(int Code, string Stdout, string Stderr)> Run(params string[] args)
     {
@@ -145,11 +145,11 @@ public class TestRuleCliTests
     private static string PrepareMockData(TempDir tmp)
     {
         var data = tmp.Combine("data");
-        EfMailAgent.Configuration.SettingsBootstrapper.CopyDirectory(TestPaths.SampleRules, Path.Combine(data, "rules"));
+        EfMailAgent.Configuration.SettingsBootstrapper.CopyDirectory(TestPaths.RowsRules, Path.Combine(data, "rules"));
         tmp.WriteFile("data/appsettings.json", $$"""
             {
               "Server": { "Token": "{{EfMailAgent.Configuration.TokenGenerator.NewToken()}}" },
-              "Llm": { "Provider": "mock", "MockDir": {{System.Text.Json.JsonSerializer.Serialize(Path.Combine(TestPaths.SamplesRoot, "mock-responses"))}}, "MockDelayMs": 0 }
+              "Llm": { "Provider": "mock", "MockDir": {{System.Text.Json.JsonSerializer.Serialize(Path.Combine(TestPaths.RowsRoot, "mock-responses"))}}, "MockDelayMs": 0 }
             }
             """);
         return data;

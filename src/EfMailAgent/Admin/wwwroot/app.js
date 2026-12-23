@@ -249,6 +249,13 @@ async function renderOverview(container, args) {
             : 'A beérkező levelek a sorban várnak, amíg az AI el nem érhető. Indítsd el az Ollamát / LM Studiót, vagy add meg a helyes címet és modellt a Beállítások oldalon.' })),
         el('a', { class: 'button primary', href: '#/beallitasok' }, 'Beállítások megnyitása')));
     }
+    if (overview.llm.pause) {
+      const { message, until } = overview.llm.pause;
+      banner.append(el('div', { class: 'banner warn', id: 'pause-banner' },
+        el('div', {}, el('strong', { text: 'A feldolgozás szünetel, a levelek a sorban várnak.' }),
+          el('p', { text: `${message}${until ? ` Automatikus folytatás: ${formatDate(until)}.` : ''}` })),
+        el('button', { type: 'button', onclick: async () => { await api('POST', '/llm/resume'); await refresh(); } }, 'Folytatás most')));
+    }
     cards.textContent = '';
     const llmState = overview.llm.reachable ? 'ok' : 'error';
     cards.append(

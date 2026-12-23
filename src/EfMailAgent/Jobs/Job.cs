@@ -72,6 +72,14 @@ public sealed record Job
     public int? OutputTokens { get; init; }
     public double? TokensPerSecond { get; init; }
     public string? LlmModel { get; init; }
+    public string? Provider { get; init; }
+    public double? CostUsd { get; init; }
+
+    /// <summary>Set just before the rows are written to the CSV; without ExportedAt the write was interrupted.</summary>
+    public DateTimeOffset? ExportStartedAt { get; init; }
+
+    /// <summary>Set once the rows are in a CSV file: they are never written again.</summary>
+    public DateTimeOffset? ExportedAt { get; init; }
 }
 
 /// <summary>Final result of a job, written in one update.</summary>
@@ -84,4 +92,5 @@ public sealed record JobCompletion(
     int? RowCount,
     string? ParsedRows,
     long? DurationMs,
-    Llm.LlmUsage? Usage = null);
+    Llm.LlmUsage? Usage = null,
+    string? Provider = null);

@@ -54,7 +54,7 @@ public class RuleYamlEditorTests
     [Fact]
     public void SetOutputScalar_changes_mode_and_file_under_output_only()
     {
-        var yaml = File.ReadAllText(Path.Combine(TestPaths.SampleRules, "eloreendeles", "rule.yaml"));
+        var yaml = File.ReadAllText(Path.Combine(TestPaths.RowsRules, "eloreendeles", "rule.yaml"));
 
         var changed = RuleYamlEditor.SetOutputScalar(yaml, "mode", "per_job");
         changed = RuleYamlEditor.SetOutputScalar(changed, "file", RuleYamlEditor.QuoteAlways("rendeles_{jobId}.csv"));

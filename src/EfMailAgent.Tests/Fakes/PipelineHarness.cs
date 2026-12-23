@@ -16,7 +16,7 @@ public sealed class PipelineHarness : IDisposable
         var appSettings = new AppSettings();
         appSettings.Server.Token = TokenGenerator.NewToken();
         appSettings.Llm.Provider = LlmProviders.Mock;
-        appSettings.Llm.MockDir = Path.Combine(TestPaths.SamplesRoot, "mock-responses");
+        appSettings.Llm.MockDir = Path.Combine(TestPaths.RowsRoot, "mock-responses");
         appSettings.Llm.MockDelayMs = 0;
         appSettings.Llm.Model = "qwen3.5:9b";
         appSettings.Worker.LlmOutagePauseSeconds = 1;
@@ -24,7 +24,7 @@ public sealed class PipelineHarness : IDisposable
         configure?.Invoke(appSettings);
 
         Settings = new EffectiveSettings(new DataDirectory(Temp.Path, DataDirectorySource.CommandLine), appSettings);
-        SettingsBootstrapper.CopyDirectory(TestPaths.SampleRules, Settings.RulesDir);
+        SettingsBootstrapper.CopyDirectory(TestPaths.RowsRules, Settings.RulesDir);
 
         Clock = new TestClock();
         TimeZone = TimeZoneInfo.FindSystemTimeZoneById(appSettings.App.TimeZone);

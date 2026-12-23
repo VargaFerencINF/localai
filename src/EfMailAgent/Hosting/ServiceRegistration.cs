@@ -32,6 +32,7 @@ public static class ServiceRegistration
         });
         services.AddSingleton(_ => new JobDatabase(settings.DataDir));
         services.AddSingleton(sp => new JobQueue(sp.GetRequiredService<JobDatabase>(), sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton(sp => new ProviderPauseStore(sp.GetRequiredService<JobDatabase>()));
         services.AddSingleton<ILlmClient>(_ => new ReloadableLlmClient(settings));
         services.AddSingleton(sp => new CsvWriter(settings, sp.GetRequiredService<TimeZoneInfo>(), sp.GetRequiredService<ILogger<CsvWriter>>()));
         services.AddSingleton(sp => new JobProcessor(

@@ -269,7 +269,7 @@ public class MockPipelineTests
         Assert.Equal("Nagy Gábor <nagy.gabor@horgaszcentrum.example>", job.OriginalSender);
 
         var actual = File.ReadAllBytes(job.OutputFile!);
-        var expected = File.ReadAllBytes(Path.Combine(TestPaths.SamplesRoot, "expected", "demo_eloreendeles_01.csv"));
+        var expected = File.ReadAllBytes(Path.Combine(TestPaths.RowsRoot, "expected", "demo_eloreendeles_01.csv"));
         Assert.Equal(new byte[] { 0xEF, 0xBB, 0xBF }, actual[..3]);
         Assert.Equal(MaskVolatileColumns(expected), MaskVolatileColumns(actual));
 

@@ -1,6 +1,6 @@
 # Terv: cserélhető AI-szolgáltató (claude_cli / claude_api / local)
 
-Állapot: **jóváhagyva** (2026-12-23), az 1. lépés kész · ág: `feature/ai-providers`
+Állapot: **jóváhagyva** (2026-12-23), az 1–2. lépés kész · ág: `feature/ai-providers`
 
 ## 1. A jelenlegi lánc
 
@@ -57,9 +57,9 @@ A szolgáltatók az `ILlmClient` mögé kerülnek; a sor, az ellenőrzés, a pá
 |---|---|---|
 | Szolgáltatók | `Llm/Claude/ClaudeCliClient`, `ClaudeCliProcess` (+ `IProcessRunner`), `ClaudeAuthMonitor`, `ClaudeApiClient`, `LlmPricing` | `LlmModels` (új hibafajták), `LlmClientFactory`, `ReloadableLlmClient` |
 | Titok | `Security/ISecretStore`, `DpapiSecretStore` | – |
-| Kinyerés | `Orders/OrderSchema`, `OrderExtraction` | `JobProcessor`, `RuleLoader` (`output.kind: order`) |
+| Kinyerés | `Rules/OrderSchema`, `Processing/OrderExtraction` | `JobProcessor`, `RuleLoader` (`output.kind: order`) |
 | Törzsadat | `MasterData/MasterDataStore`, `ItemMatcher`, `PartnerMatcher` | – |
-| Tételek és export | `Orders/OrderLineStore` | `CsvWriter`, `AdminEndpoints`, `app.js` |
+| Szünet és hívásnapló | `Jobs/ProviderPauseStore`, `Jobs/LlmCallLog` | `CsvWriter`, `AdminEndpoints`, `app.js` |
 | Promptcsomag | `Rules/PromptPackage` | `RuleFileService`, `AdminEndpoints`, `app.js`, `CliApp` |
 | Mérés | `Cli/CompareCommand`, `scripts/generate-samples` | `CliApp` |
 | Beállítás | – | `AppSettings`, `SettingsService`, `SettingsValidator`, `ServiceRegistration` |
@@ -79,8 +79,6 @@ A szolgáltatók az `ILlmClient` mögé kerülnek; a sor, az ellenőrzés, a pá
 **Adatmodell (4. migráció)**
 
 - `jobs`: `provider`, `cost_usd`, `exported_at` (ha ki van töltve, nem exportálható újra).
-- `order_lines`: eredeti szöveg, leírás, levélbeli cikkszám, mennyiség, egység, párosított cikkszám, jelöltek, állapot
-  (`ok` / `ellenorzendo`), indok.
 - `llm_calls`: szolgáltató, modell, tokenek, költség, idő, hibafajta (ebből jön a havi plafon).
 - `provider_state`: szünet oka és vége, hogy újraindítás után se próbálkozzon feleslegesen.
 
@@ -101,7 +99,7 @@ visszaállítható. A séma szerkezete nem a csomag része, mert a program több
 Minden lépés végén zöld tesztek és commit.
 
 1. **Mintaadat – kész:** 152 cikk, 25 partner, 40 `.eml` + elvárt JSON, ellenőrző tesztek, üres `samples/real/`.
-2. **Közös mag:** `order` séma, új hibafajták, `order_lines`, `exported_at` védelem; a helyi mód ezen is fut.
+2. **Közös mag – kész:** `order` séma, új hibafajták, szüneteltetés, `exported_at` védelem, hívásnapló.
 3. **Promptcsomag** mentése és visszatöltése.
 4. **claude_cli:** folyamatkezelés, belépésfigyelés, kerethiány, hamis `claude` folyamattal tesztelve.
 5. **claude_api:** SDK, DPAPI-kulcs, költség és havi plafon, hamis API-válaszokkal tesztelve.

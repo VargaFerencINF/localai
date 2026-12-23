@@ -15,3 +15,4 @@ samples/generated/torzs/*.csv -text
 *.png binary
 *.ico binary
 *.xpi binary
+src/EfMailAgent.Tests/Fixtures/rows/expected/*.csv -text

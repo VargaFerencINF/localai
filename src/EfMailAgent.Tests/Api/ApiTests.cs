@@ -229,7 +229,7 @@ public class ApiTests : IAsyncLifetime
         Assert.Equal(5, job["rowCount"]!.GetValue<int>());
         var csv = job["outputFile"]!.GetValue<string>();
         Assert.Equal(
-            MockPipelineTests.MaskVolatileColumns(File.ReadAllBytes(Path.Combine(TestPaths.SamplesRoot, "expected", "demo_eloreendeles_01.csv"))),
+            MockPipelineTests.MaskVolatileColumns(File.ReadAllBytes(Path.Combine(TestPaths.RowsRoot, "expected", "demo_eloreendeles_01.csv"))),
             MockPipelineTests.MaskVolatileColumns(File.ReadAllBytes(csv)));
     }
 

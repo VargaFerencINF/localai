@@ -303,6 +303,21 @@ public static partial class RuleLoader
                 warn("per_job módban az 'output.file' értékében érdemes a {jobId} helyettesítőt használni, különben a fájlok sorszámozott utótagot kapnak.");
         }
 
+        switch (output.Kind?.Trim())
+        {
+            case null or "" or "rows":
+                if (output.FieldDescriptions is { Count: > 0 })
+                    warn("Az 'output.field_descriptions' csak 'kind: order' mellett használható, ezért figyelmen kívül marad.");
+                break;
+            case "order":
+                return ok && ValidateOrderOutput(output, error, warn) is { } descriptions
+                    ? new RuleOutput(mode, file, OrderSchema.ItemsPath, OrderSchema.CsvColumns, OutputKind.Order, descriptions)
+                    : null;
+            default:
+                error($"Ismeretlen 'output.kind': '{output.Kind}' (megengedett: rows, order).");
+                return null;
+        }
+
         var rowsPath = string.IsNullOrWhiteSpace(output.RowsPath) ? DefaultRowsPath : output.RowsPath.Trim();
         if (!IdentifierRegex().IsMatch(rowsPath))
         {
@@ -398,6 +413,29 @@ public static partial class RuleLoader
         }
 
         return ok ? new RuleOutput(mode, file, rowsPath, columns) : null;
+    }
+
+    /// <summary>kind: order has a fixed structure; only the field descriptions sent to the model can be changed.</summary>
+    private static Dictionary<string, string>? ValidateOrderOutput(OutputDocument output, Action<string> error, Action<string> warn)
+    {
+        if (output.Columns is { Count: > 0 } || !string.IsNullOrWhiteSpace(output.RowsPath))
+            warn("'kind: order' mellett az oszlopok rögzítettek, a 'columns' és a 'rows_path' figyelmen kívül marad.");
+
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        var ok = true;
+        foreach (var (key, value) in output.FieldDescriptions ?? [])
+        {
+            if (!OrderSchema.FieldKeys.Contains(key))
+            {
+                error($"Ismeretlen mező az 'output.field_descriptions' alatt: '{key}' (megengedett: {string.Join(", ", OrderSchema.FieldKeys)}).");
+                ok = false;
+            }
+            else if (!string.IsNullOrWhiteSpace(value))
+            {
+                result[key] = value.Trim();
+            }
+        }
+        return ok ? result : null;
     }
 
     /// <summary>Resolves a path relative to the rule folder; null if it would escape the folder.</summary>

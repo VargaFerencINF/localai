@@ -6,12 +6,12 @@ namespace EfMailAgent.Tests.Processing;
 
 public class ResponseValidatorTests
 {
-    private static readonly Rule SampleRule = RuleLoader.LoadAll(TestPaths.SampleRules).FindById("eloreendeles")!;
+    private static readonly Rule SampleRule = RuleLoader.LoadAll(TestPaths.RowsRules).FindById("eloreendeles")!;
 
     [Fact]
     public void Mock_default_answer_is_valid()
     {
-        var content = File.ReadAllText(Path.Combine(TestPaths.SamplesRoot, "mock-responses", "eloreendeles", "default.json"));
+        var content = File.ReadAllText(Path.Combine(TestPaths.RowsRoot, "mock-responses", "eloreendeles", "default.json"));
         var outcome = ResponseValidator.Validate(SampleRule, content);
 
         Assert.True(outcome.IsValid, string.Join("\n", outcome.Errors));
@@ -22,7 +22,7 @@ public class ResponseValidatorTests
     [Fact]
     public void Mock_invalid_scenario_is_invalid_with_located_errors()
     {
-        var content = File.ReadAllText(Path.Combine(TestPaths.SamplesRoot, "mock-responses", "_scenarios", "invalid.json"));
+        var content = File.ReadAllText(Path.Combine(TestPaths.RowsRoot, "mock-responses", "_scenarios", "invalid.json"));
         var outcome = ResponseValidator.Validate(SampleRule, content);
 
         Assert.False(outcome.IsValid);

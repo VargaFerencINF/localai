@@ -8,7 +8,7 @@ public class RuleSchemaBuilderTests
     [Fact]
     public void Sample_rule_schema_matches_snapshot()
     {
-        var rule = RuleLoader.LoadAll(TestPaths.SampleRules).FindById("eloreendeles");
+        var rule = RuleLoader.LoadAll(TestPaths.RowsRules).FindById("eloreendeles");
         Assert.NotNull(rule);
 
         var actual = RuleSchemaBuilder.Build(rule);

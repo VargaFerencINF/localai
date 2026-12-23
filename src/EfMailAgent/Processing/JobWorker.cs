@@ -25,6 +25,8 @@ public sealed class JobWorker(JobQueue queue, JobProcessor processor, EffectiveS
         var recovered = queue.RecoverInterrupted();
         if (recovered > 0)
             _logger.LogWarning("{Count} megszakadt feladat visszakerült a sorba (a szolgáltatás nem szabályosan állt le).", recovered);
+        // Reasons that waited for a person (sign-in, key, credit) are tried once more after a restart; a known reset time stays.
+        processor.Pauses.ClearOpenEnded();
         queue.JobAvailable += OnJobAvailable;
         return base.StartAsync(cancellationToken);
     }
@@ -46,6 +48,12 @@ public sealed class JobWorker(JobQueue queue, JobProcessor processor, EffectiveS
             Job? job;
             try
             {
+                if (processor.ActivePause() is { } pause)
+                {
+                    var left = pause.Until - DateTimeOffset.UtcNow;
+                    await WaitAsync(left is { } l && l > TimeSpan.Zero && l < idle ? l : idle, stoppingToken);
+                    continue;
+                }
                 job = queue.DequeueNext();
             }
             catch (Exception ex)

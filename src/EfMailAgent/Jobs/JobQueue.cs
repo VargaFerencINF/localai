@@ -192,14 +192,25 @@ public sealed class JobQueue(JobDatabase database, TimeProvider? timeProvider = 
         Execute("""
             UPDATE jobs SET status = $status, last_error = $error, raw_response = $raw, repair_response = $repair,
                             output_file = $output, row_count = $rows, parsed_rows = $parsed, duration_ms = $duration,
-                            prompt_tokens = $ptok, output_tokens = $otok, tokens_per_sec = $tps, llm_model = $model,
+                            prompt_tokens = $ptok, output_tokens = $otok, tokens_per_sec = $tps, llm_model = $model, provider = COALESCE($provider, provider),
+                            cost_usd = COALESCE($cost, cost_usd),
                             finished_at = $now, next_attempt_at = NULL
             WHERE id = $id
             """,
             ("$id", id), ("$status", completion.Status), ("$error", completion.Error), ("$raw", completion.RawResponse),
             ("$repair", completion.RepairResponse), ("$output", completion.OutputFile), ("$rows", completion.RowCount),
             ("$parsed", completion.ParsedRows), ("$duration", completion.DurationMs), ("$ptok", completion.Usage?.PromptTokens),
-            ("$otok", completion.Usage?.OutputTokens), ("$tps", completion.Usage?.TokensPerSecond), ("$model", completion.Usage?.Model));
+            ("$otok", completion.Usage?.OutputTokens), ("$tps", completion.Usage?.TokensPerSecond), ("$model", completion.Usage?.Model),
+            ("$provider", completion.Provider), ("$cost", completion.Usage?.CostUsd));
+
+    /// <summary>Called right before the CSV write, so that an interrupted write can be recognized after a restart.</summary>
+    public void MarkExportStarted(string id) => Execute("UPDATE jobs SET export_started_at = $now WHERE id = $id", ("$id", id));
+
+    public void MarkExported(string id, string filePath) =>
+        Execute("UPDATE jobs SET exported_at = $now, output_file = $file WHERE id = $id", ("$id", id), ("$file", filePath));
+
+    /// <summary>Wakes the worker, e.g. after a provider pause was lifted.</summary>
+    public void Wake() => JobAvailable?.Invoke(this, EventArgs.Empty);
 
     /// <summary>Manual re-run of a failed / needs_review job (API retry endpoint). Returns false for other states.</summary>
     public bool Requeue(string id)
@@ -319,6 +330,10 @@ public sealed class JobQueue(JobDatabase database, TimeProvider? timeProvider = 
             OutputTokens = (int?)L("output_tokens"),
             TokensPerSecond = D("tokens_per_sec"),
             LlmModel = S("llm_model"),
+            Provider = S("provider"),
+            CostUsd = D("cost_usd"),
+            ExportStartedAt = ParseDate(S("export_started_at")),
+            ExportedAt = ParseDate(S("exported_at")),
         };
     }
 

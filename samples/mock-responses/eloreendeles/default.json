@@ -1,69 +1,70 @@
 {
-  "rows": [
+  "partner": {
+    "nev": "Horgász Centrum Kft.",
+    "azonosito_a_levelbol": null,
+    "bizonytalan": false
+  },
+  "tetelek": [
     {
-      "partner_nev": "Horgász Centrum Kft.",
-      "partner_kod": null,
-      "cikk_megnevezes": "Feeder bot 3,6 m, 120 g",
-      "cikkszam": null,
+      "eredeti_szoveg": "Feeder bot 3,6 m, 120 g: 10 db, 18 500 Ft/db",
+      "cikk_leiras": "Feeder bot 3,6 m, 120 g",
+      "cikkszam_a_levelbol": null,
       "mennyiseg": 10,
-      "mennyisegi_egyseg": "db",
+      "egyseg": "db",
       "egysegar": 18500,
       "penznem": "HUF",
-      "kert_szallitasi_datum": null,
-      "megjegyzes": "Szállítás: március eleje",
-      "bizonyossag": "magas"
+      "szallitasi_datum": null,
+      "bizonytalan": false,
+      "megjegyzes": "Szállítás: március eleje"
     },
     {
-      "partner_nev": "Horgász Centrum Kft.",
-      "partner_kod": null,
-      "cikk_megnevezes": "Monofil zsinór 0,25 mm, 150 m",
-      "cikkszam": null,
+      "eredeti_szoveg": "Monofil zsinór 0,25 mm, 150 m: 40 tekercs, 2 490 Ft-os áron",
+      "cikk_leiras": "Monofil zsinór 0,25 mm, 150 m",
+      "cikkszam_a_levelbol": null,
       "mennyiseg": 40,
-      "mennyisegi_egyseg": "tekercs",
+      "egyseg": "tekercs",
       "egysegar": 2490,
       "penznem": "HUF",
-      "kert_szallitasi_datum": null,
-      "megjegyzes": "Szállítás: március eleje",
-      "bizonyossag": "magas"
+      "szallitasi_datum": null,
+      "bizonytalan": false,
+      "megjegyzes": "Szállítás: március eleje"
     },
     {
-      "partner_nev": "Horgász Centrum Kft.",
-      "partner_kod": null,
-      "cikk_megnevezes": "Horog, 12-es méret",
-      "cikkszam": "EF-H1042",
+      "eredeti_szoveg": "EF-H1042 cikkszámú horog, 12-es méret: 25 csomag",
+      "cikk_leiras": "Horog, 12-es méret",
+      "cikkszam_a_levelbol": "EF-H1042",
       "mennyiseg": 25,
-      "mennyisegi_egyseg": "csomag",
+      "egyseg": "csomag",
       "egysegar": null,
       "penznem": null,
-      "kert_szallitasi_datum": null,
-      "megjegyzes": "Szállítás: március eleje",
-      "bizonyossag": "magas"
+      "szallitasi_datum": null,
+      "bizonytalan": false,
+      "megjegyzes": "Szállítás: március eleje"
     },
     {
-      "partner_nev": "Horgász Centrum Kft.",
-      "partner_kod": null,
-      "cikk_megnevezes": "Etetőanyag ponty-vanília 1 kg",
-      "cikkszam": null,
+      "eredeti_szoveg": "Etetőanyag ponty-vanília 1 kg: 3 karton (kartononként 12 db), ára a szokásos",
+      "cikk_leiras": "Etetőanyag ponty-vanília 1 kg",
+      "cikkszam_a_levelbol": null,
       "mennyiseg": 3,
-      "mennyisegi_egyseg": "karton",
+      "egyseg": "karton",
       "egysegar": null,
       "penznem": null,
-      "kert_szallitasi_datum": null,
-      "megjegyzes": "Kartononként 12 db; ár: a szokásos; szállítás: március eleje",
-      "bizonyossag": "kozepes"
+      "szallitasi_datum": null,
+      "bizonytalan": false,
+      "megjegyzes": "Kartononként 12 db; ár: a szokásos; szállítás: március eleje"
     },
     {
-      "partner_nev": "Horgász Centrum Kft.",
-      "partner_kod": null,
-      "cikk_megnevezes": "Feeder bot 3,9 m",
-      "cikkszam": null,
+      "eredeti_szoveg": "Ha a feeder botból van 3,9 m-es is, abból is kérnénk 5 darabot, de ez még nem biztos.",
+      "cikk_leiras": "Feeder bot 3,9 m",
+      "cikkszam_a_levelbol": null,
       "mennyiseg": 5,
-      "mennyisegi_egyseg": "db",
+      "egyseg": "db",
       "egysegar": null,
       "penznem": null,
-      "kert_szallitasi_datum": null,
-      "megjegyzes": "Feltételes: csak ha elérhető, a partner szerint még nem biztos",
-      "bizonyossag": "alacsony"
+      "szallitasi_datum": null,
+      "bizonytalan": true,
+      "megjegyzes": "Feltételes: csak ha elérhető, a partner szerint még nem biztos"
     }
-  ]
+  ],
+  "nem_ertelmezett_sorok": []
 }

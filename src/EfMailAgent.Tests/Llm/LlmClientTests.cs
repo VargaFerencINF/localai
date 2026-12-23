@@ -16,7 +16,7 @@ public class LlmClientTests : IAsyncLifetime
     private static LlmRequest Request(string model = "qwen3.5:9b") => new()
     {
         Messages = [new(LlmRoles.System, "rendszer"), new(LlmRoles.User, "felhasználó")],
-        Schema = RuleSchemaBuilder.Build(RuleLoader.LoadAll(TestPaths.SampleRules).FindById("eloreendeles")!),
+        Schema = RuleSchemaBuilder.Build(RuleLoader.LoadAll(TestPaths.RowsRules).FindById("eloreendeles")!),
         SchemaName = "eloreendeles",
         Model = model,
         Temperature = 0.2,

@@ -794,3 +794,22 @@ All rows are written to the CSV at once, unclear ones as `ellenorzendo`; approva
 `scripts/generate-samples.mjs` builds letters from the expected order data, so both always agree. "Két tucat" is
 expected as 24 db and "2x10 cs" as 20 csomag. Tests check schema, codes, partners, mix and that every item is in its
 letter. `samples/real/` is ignored by git and excluded from the test output.
+
+### D-1205 `output.kind: order` next to `rows`
+The sample pre-order rule now has `output.kind: order`: the model answers in the common schema and `OrderExtraction`
+builds fixed CSV columns. Rules with a free column list (`rows`, the default) work as before, so live rules keep
+running until the operator changes them. In rule.yaml only the field descriptions (`output.field_descriptions`) can be
+changed for `order`. `cikkszam` and `partner_kod` stay empty until the master data lookup exists; what the letter says
+is in `levelbeli_cikkszam` / `levelbeli_partnerkod`. The changed header starts a new `_v2` file in append mode.
+Lines the model could not interpret become `ellenorzendo` rows instead of a hidden note.
+
+### D-1206 A letter is exported at most once
+`export_started_at` is stored before and `exported_at` after the CSV write. A retry of an exported letter refreshes the
+result in the program but does not write rows again (before: rows were appended again). After a crash in between, the
+CSV files are searched for the job id. Applies to every rule. Jobs finished before this version count as exported.
+
+### D-1207 Provider pause
+Usage limit, sign-in, credit and budget errors pause the whole queue without using up attempts. The pause is stored per
+provider; a known end survives a restart, the others are tried once more after a restart, a settings change or
+"Folytatás most". The planned `order_lines` table was dropped: `jobs.parsed_rows` already holds the rows and there is
+no approval step. `llm_calls` stores tokens, cost and duration of every call, never content.

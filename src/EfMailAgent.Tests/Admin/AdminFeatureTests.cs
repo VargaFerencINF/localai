@@ -21,6 +21,19 @@ public class AdminFeatureTests : IAsyncLifetime
     public async Task DisposeAsync() => await _api.DisposeAsync();
 
     [Fact]
+    public async Task Overview_shows_the_provider_pause_and_resume_lifts_it()
+    {
+        new ProviderPauseStore(_api.Queue.Database).Set(new ProviderPause("mock", EfMailAgent.Llm.LlmErrorKind.UsageLimit, "Elfogyott a keret.",
+            DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddHours(2)));
+        var pause = (await _admin.GetJsonAsync("/admin/api/overview"))["llm"]!["pause"]!;
+        Assert.Equal("UsageLimit", pause["kind"]!.GetValue<string>());
+        Assert.Equal("Elfogyott a keret.", pause["message"]!.GetValue<string>());
+
+        Assert.Equal(200, (await _admin.JsonAsync(HttpMethod.Post, "/admin/api/llm/resume")).Status);
+        Assert.Null((await _admin.GetJsonAsync("/admin/api/overview"))["llm"]!["pause"]);
+    }
+
+    [Fact]
     public async Task Overview_reports_llm_queue_rules_and_addon()
     {
         var overview = await _admin.GetJsonAsync("/admin/api/overview");

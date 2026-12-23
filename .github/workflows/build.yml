@@ -142,7 +142,7 @@ jobs:
           Pop-Location
           Write-Host $out
           if ($code -ne 0) { throw "validate-rules failed with exit code $code" }
-          foreach ($f in 'rules\_base\system.md', 'rules\eloreendeles\rule.yaml', 'rules\eloreendeles\prompt.md', 'rules\eloreendeles\skills\partnerek.md') {
+          foreach ($f in 'rules\_base\system.md', 'rules\eloreendeles\rule.yaml', 'rules\eloreendeles\prompt.md', 'rules\eloreendeles\skills\mertekegysegek.md') {
             if (-not (Test-Path (Join-Path $data $f))) { throw "the standalone exe did not create $f from its built-in samples" }
           }
           if ((Get-Content (Join-Path $data 'appsettings.json') -Raw | ConvertFrom-Json).Llm.Provider -ne 'ollama') { throw 'a standalone first start must default to Ollama' }

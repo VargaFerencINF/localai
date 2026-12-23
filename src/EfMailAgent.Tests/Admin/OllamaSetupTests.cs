@@ -24,7 +24,7 @@ public class OllamaSetupTests : IAsyncLifetime
         var app = new AppSettings();
         app.Server.Token = TokenGenerator.NewToken();
         app.Llm.Provider = LlmProviders.Mock;
-        app.Llm.MockDir = Path.Combine(TestPaths.SamplesRoot, "mock-responses");
+        app.Llm.MockDir = Path.Combine(TestPaths.RowsRoot, "mock-responses");
         _settings = new EffectiveSettings(new DataDirectory(_tmp.Path, DataDirectorySource.CommandLine), app);
         Directory.CreateDirectory(_settings.OutputDir);
         SettingsBootstrapper.WriteAtomic(_settings.SettingsFile, JsonSerializer.Serialize(app));

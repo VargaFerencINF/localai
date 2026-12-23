@@ -7,7 +7,7 @@ public class RuleLoaderTests
     [Fact]
     public void Sample_rules_are_valid()
     {
-        var set = RuleLoader.LoadAll(TestPaths.SampleRules);
+        var set = RuleLoader.LoadAll(TestPaths.RowsRules);
 
         Assert.Empty(set.InvalidFolders);
         Assert.DoesNotContain(set.Issues, i => !i.IsWarning);
@@ -306,7 +306,7 @@ public class RuleLoaderTests
     [Fact]
     public void Sample_emails_match_their_expected_rule()
     {
-        var set = RuleLoader.LoadAll(TestPaths.SampleRules);
+        var set = RuleLoader.LoadAll(TestPaths.RowsRules);
         var index = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(TestPaths.SamplesRoot, "emails", "index.json")));
 
         foreach (var email in index.RootElement.GetProperty("emails").EnumerateArray())

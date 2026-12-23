@@ -105,7 +105,7 @@ public static class AdminEndpoints
         });
 
         // ---- overview & jobs ----
-        api.MapGet("/overview", async (LlmHealthCache health, JobQueue queue, RuleRepository rules, EffectiveSettings settings, JobWorker worker, AddonSetupService addonSetup,
+        api.MapGet("/overview", async (LlmHealthCache health, JobQueue queue, RuleRepository rules, EffectiveSettings settings, JobWorker worker, JobProcessor processor, AddonSetupService addonSetup,
             CancellationToken cancellationToken) =>
         {
             var llm = await health.GetAsync(cancellationToken);
@@ -123,6 +123,7 @@ public static class AdminEndpoints
                     reachable = llm.Reachable,
                     error = llm.Error,
                     outage = worker.InOutage,
+                    pause = processor.ActivePause() is { } p ? new { kind = p.Kind.ToString(), p.Message, p.Since, p.Until } : null,
                 },
                 queueLength = queue.QueueLength(),
                 counts = queue.CountByStatus(),
@@ -139,6 +140,13 @@ public static class AdminEndpoints
         });
 
         // Guided Ollama setup: detect, install (Windows), download a model with progress, switch the settings to it.
+        api.MapPost("/llm/resume", (ProviderPauseStore pauses, JobQueue queue) =>
+        {
+            pauses.Clear();
+            queue.Wake();
+            return Results.Ok(new { resumed = true });
+        });
+
         api.MapGet("/ollama", async (OllamaSetupService ollama, string? baseUrl, CancellationToken cancellationToken) =>
             Results.Ok(await ollama.StatusAsync(baseUrl, cancellationToken)));
         api.MapGet("/ollama/task", (OllamaSetupService ollama) => Results.Ok(ollama.CurrentTask));
@@ -203,7 +211,8 @@ public static class AdminEndpoints
                 job.Id, job.Status, job.RuleId, job.MessageId, job.Account, job.Folder, job.ReceivedAt, job.Sender, job.Recipients, job.Subject,
                 job.AttachmentNames, job.Source, job.Attempts, job.NextAttemptAt, error = job.LastError, job.OutputFile, job.RowCount,
                 job.CreatedAt, job.StartedAt, job.FinishedAt, job.DurationMs, job.OriginalSender, job.PromptSystem, job.PromptUser,
-                job.RawResponse, job.RepairResponse, parsedRows = rows, job.PromptTokens, job.OutputTokens, job.TokensPerSecond, job.LlmModel,
+                job.RawResponse, job.RepairResponse, parsedRows = rows, job.PromptTokens, job.OutputTokens, job.TokensPerSecond, job.LlmModel, job.Provider, job.CostUsd,
+                job.ExportedAt,
                 bodyText = job.BodyText is { Length: > 50_000 } body ? body[..50_000] + "\n[…]" : job.BodyText,
             });
         });
@@ -291,9 +300,14 @@ public static class AdminEndpoints
         // ---- settings ----
         api.MapGet("/settings", (SettingsService service) => Results.Ok(service.Get()));
 
-        api.MapPut("/settings", (SettingsUpdate update, SettingsService service) =>
+        api.MapPut("/settings", (SettingsUpdate update, SettingsService service, ProviderPauseStore pauses, JobQueue queue) =>
         {
             var result = service.Save(update);
+            if (result.Saved && result.AppliedNow.Count > 0)
+            {
+                pauses.Clear(); // e.g. a new key or another provider: try again at once
+                queue.Wake();
+            }
             return result.Saved ? Results.Ok(result) : Results.Json(result, statusCode: StatusCodes.Status422UnprocessableEntity);
         });
 

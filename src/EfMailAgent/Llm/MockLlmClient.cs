@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 using System.Text.RegularExpressions;
+using EfMailAgent.Rules;
 
 namespace EfMailAgent.Llm;
 
@@ -46,7 +47,7 @@ public sealed partial class MockLlmClient(string mockDir, int delayMs, string? p
         else if (subject.Contains(ScenarioInvalid, StringComparison.OrdinalIgnoreCase))
             content = ReadScenario("invalid.json");
         else if (subject.Contains(ScenarioEmpty, StringComparison.OrdinalIgnoreCase))
-            content = "{\"rows\": []}";
+            content = OrderSchema.IsOrderSchema(request.Schema) ? OrderSchema.EmptyAnswer : "{\"rows\": []}";
         else
             content = LookupNormal(request);
 

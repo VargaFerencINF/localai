@@ -9,7 +9,7 @@ public class PromptBuilderTests
 {
     private static readonly TimeZoneInfo Budapest = TimeZoneInfo.FindSystemTimeZoneById("Europe/Budapest");
     private static readonly DateTimeOffset Now = new(2026, 11, 26, 23, 30, 0, TimeSpan.Zero); // already the 27th in Budapest
-    private static readonly RuleSet Rules = RuleLoader.LoadAll(TestPaths.SampleRules);
+    private static readonly RuleSet Rules = RuleLoader.LoadAll(TestPaths.RowsRules);
     private static readonly Rule Rule = Rules.FindById("eloreendeles")!;
 
     [Fact]

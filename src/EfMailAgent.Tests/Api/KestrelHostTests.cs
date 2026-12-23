@@ -41,11 +41,11 @@ public class KestrelHostTests
         using var blocker = new TcpListener(IPAddress.Loopback, 0);
         blocker.Start();
         var port = ((IPEndPoint)blocker.LocalEndpoint).Port;
-        EfMailAgent.Configuration.SettingsBootstrapper.CopyDirectory(TestPaths.SampleRules, tmp.Combine("data", "rules"));
+        EfMailAgent.Configuration.SettingsBootstrapper.CopyDirectory(TestPaths.RowsRules, tmp.Combine("data", "rules"));
         tmp.WriteFile("data/appsettings.json", $$"""
             {
               "Server": { "Port": {{port}}, "Token": "{{TokenGenerator.NewToken()}}" },
-              "Llm": { "Provider": "mock", "MockDir": {{System.Text.Json.JsonSerializer.Serialize(Path.Combine(TestPaths.SamplesRoot, "mock-responses"))}} }
+              "Llm": { "Provider": "mock", "MockDir": {{System.Text.Json.JsonSerializer.Serialize(Path.Combine(TestPaths.RowsRoot, "mock-responses"))}} }
             }
             """);
 
@@ -124,9 +124,9 @@ public class KestrelHostTests
         appSettings.Server.Port = port;
         appSettings.Server.Token = TokenGenerator.NewToken();
         appSettings.Llm.Provider = LlmProviders.Mock;
-        appSettings.Llm.MockDir = Path.Combine(TestPaths.SamplesRoot, "mock-responses");
+        appSettings.Llm.MockDir = Path.Combine(TestPaths.RowsRoot, "mock-responses");
         var settings = new EffectiveSettings(new DataDirectory(tmp.Path, DataDirectorySource.CommandLine), appSettings);
-        SettingsBootstrapper.CopyDirectory(TestPaths.SampleRules, settings.RulesDir);
+        SettingsBootstrapper.CopyDirectory(TestPaths.RowsRules, settings.RulesDir);
         return settings;
     }
 

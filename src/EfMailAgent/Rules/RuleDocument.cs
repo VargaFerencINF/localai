@@ -24,10 +24,12 @@ public sealed class MatchDocument
 
 public sealed class OutputDocument
 {
+    public string? Kind { get; set; }
     public string? Mode { get; set; }
     public string? File { get; set; }
     public string? RowsPath { get; set; }
     public List<ColumnDocument>? Columns { get; set; }
+    public Dictionary<string, string>? FieldDescriptions { get; set; }
 }
 
 public sealed class ColumnDocument

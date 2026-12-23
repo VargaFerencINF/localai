@@ -111,6 +111,34 @@ public sealed class CsvWriter
         }
     }
 
+    /// <summary>The CSV file that already holds rows of the job (every row starts with the job id), or null.</summary>
+    public string? FindExported(string jobId)
+    {
+        var dir = _outputDirProvider();
+        if (!Directory.Exists(dir))
+            return null;
+        return Directory.EnumerateFiles(dir, "*.csv").OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault(file =>
+        {
+            try
+            {
+                using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                using var reader = new StreamReader(stream, Encoding.UTF8);
+                while (reader.ReadLine() is { } line)
+                {
+                    if (line.StartsWith(jobId, StringComparison.Ordinal))
+                        return true;
+                }
+                return false;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // The write itself needs the same file, so a locked one is handled by the lock retry afterwards.
+                _logger.LogWarning("A CSV fájl nem olvasható az ismételt export ellenőrzéséhez: {File}", file);
+                return false;
+            }
+        });
+    }
+
     public string ResolveFileName(Rule rule, Job job, DateTimeOffset processedAt)
     {
         var local = TimeZoneInfo.ConvertTime(processedAt, _timeZone);

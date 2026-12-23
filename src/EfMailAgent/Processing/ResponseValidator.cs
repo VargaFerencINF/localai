@@ -39,67 +39,78 @@ public static partial class ResponseValidator
 
     public static ValidationOutcome Validate(RuleOutput output, JsonObject schemaNode, string content)
     {
-        // Some models wrap JSON in a Markdown code fence despite the instructions; that is harmless to unwrap.
-        var text = content.Trim();
-        var fence = CodeFence().Match(text);
-        if (fence.Success)
-            text = fence.Groups["json"].Value;
-
         JsonNode? parsed;
         try
         {
-            parsed = JsonNode.Parse(text);
+            parsed = Parse(content);
         }
         catch (JsonException ex)
         {
             return ValidationOutcome.Invalid($"A válasz nem érvényes JSON: {ex.Message}");
         }
 
+        if (output.Kind == OutputKind.Order)
+            return OrderExtraction.Validate(schemaNode, parsed);
+
         // Repairable format slips (numbers as text, Hungarian dates, missing optional fields...) are fixed first;
         // an unreadable optional value is emptied and its row marked for review instead of failing the whole email.
         var corrections = ResponseNormalizer.Normalize(output, parsed);
+        var errors = SchemaErrors(schemaNode, parsed);
+        if (errors.Count > 0)
+            return new ValidationOutcome(false, errors, []);
 
-        using (var document = JsonDocument.Parse(parsed?.ToJsonString() ?? "null"))
+        // Re-parsed, so that every value is backed by a JsonElement (the CSV formatter relies on it).
+        var rowsNode = JsonNode.Parse(parsed!.ToJsonString())!.AsObject()[output.RowsPath]!.AsArray();
+        errors = DateErrors(output, rowsNode);
+        if (errors.Count > 0)
+            return new ValidationOutcome(false, errors, []);
+
+        var rows = rowsNode.Select((r, i) => ClassifyRow(output, r!.AsObject(), corrections.GetValueOrDefault(i))).ToArray();
+        return new ValidationOutcome(true, [], rows);
+    }
+
+    /// <summary>Some models wrap JSON in a Markdown code fence despite the instructions; that is harmless to unwrap.</summary>
+    private static JsonNode? Parse(string content)
+    {
+        var text = content.Trim();
+        var fence = CodeFence().Match(text);
+        return JsonNode.Parse(fence.Success ? fence.Groups["json"].Value : text);
+    }
+
+    internal static IReadOnlyList<string> SchemaErrors(JsonObject schemaNode, JsonNode? value)
+    {
+        using var document = JsonDocument.Parse(value?.ToJsonString() ?? "null");
+        var schema = JsonSchema.FromText(schemaNode.ToJsonString(), new BuildOptions { SchemaRegistry = new SchemaRegistry() });
+        var result = schema.Evaluate(document.RootElement, new EvaluationOptions { OutputFormat = OutputFormat.List });
+        if (result.IsValid)
+            return [];
+
+        var all = (result.Details ?? [])
+            .Where(d => d.Errors is not null)
+            .SelectMany(d => d.Errors!.Select(e => (Location: Location(d.InstanceLocation.ToString()), Keyword: e.Key, Message: e.Value)))
+            .ToList();
+        // "properties"/"items" only say that something below failed; the specific errors are more useful for the repair call.
+        var specific = all.Where(e => !AggregateKeywords.Contains(e.Keyword)).ToList();
+        var errors = (specific.Count > 0 ? specific : all).Select(e => $"{e.Location}: {e.Message} ({e.Keyword})").Distinct().ToArray();
+        return errors.Length > 0 ? errors : ["A válasz nem felel meg a sémának."];
+    }
+
+    /// <summary>Checks beyond JSON Schema: dates must be real calendar dates in yyyy-MM-dd form.</summary>
+    internal static IReadOnlyList<string> DateErrors(RuleOutput output, JsonArray rows)
+    {
+        var errors = new List<string>();
+        for (var i = 0; i < rows.Count; i++)
         {
-            var schema = JsonSchema.FromText(schemaNode.ToJsonString(), new BuildOptions { SchemaRegistry = new SchemaRegistry() });
-            var result = schema.Evaluate(document.RootElement, new EvaluationOptions { OutputFormat = OutputFormat.List });
-            var errors = new List<string>();
-            if (!result.IsValid)
+            foreach (var column in output.Columns.Where(c => c.Type == ColumnType.Date))
             {
-                var all = (result.Details ?? [])
-                    .Where(d => d.Errors is not null)
-                    .SelectMany(d => d.Errors!.Select(e => (Location: Location(d.InstanceLocation.ToString()), Keyword: e.Key, Message: e.Value)))
-                    .ToList();
-                // "properties"/"items" only say that something below failed; the specific errors are more useful for the repair call.
-                var specific = all.Where(e => !AggregateKeywords.Contains(e.Keyword)).ToList();
-                errors.AddRange((specific.Count > 0 ? specific : all).Select(e => $"{e.Location}: {e.Message} ({e.Keyword})"));
-                if (errors.Count == 0)
-                    errors.Add("A válasz nem felel meg a sémának.");
-                return new ValidationOutcome(false, errors.Distinct().ToArray(), []);
-            }
-
-            var root = JsonNode.Parse(document.RootElement.GetRawText())!.AsObject();
-            var rowsNode = root[output.RowsPath]!.AsArray();
-
-            // Checks beyond JSON Schema: dates must be real calendar dates in yyyy-MM-dd form.
-            for (var i = 0; i < rowsNode.Count; i++)
-            {
-                var row = rowsNode[i]!.AsObject();
-                foreach (var column in output.Columns.Where(c => c.Type == ColumnType.Date))
+                if (rows[i]!.AsObject()[column.Name] is JsonValue value && value.TryGetValue<string>(out var date)
+                    && !DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
                 {
-                    if (row[column.Name] is JsonValue value && value.TryGetValue<string>(out var date)
-                        && !DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
-                    {
-                        errors.Add($"/{output.RowsPath}/{i}/{column.Name}: \"{date}\" nem érvényes ÉÉÉÉ-HH-NN dátum");
-                    }
+                    errors.Add($"/{output.RowsPath}/{i}/{column.Name}: \"{date}\" nem érvényes ÉÉÉÉ-HH-NN dátum");
                 }
             }
-            if (errors.Count > 0)
-                return new ValidationOutcome(false, errors, []);
-
-            var rows = rowsNode.Select((r, i) => ClassifyRow(output, r!.AsObject(), corrections.GetValueOrDefault(i))).ToArray();
-            return new ValidationOutcome(true, [], rows);
         }
+        return errors;
     }
 
     /// <summary>ellenorzendo if an enum column named "bizonyossag" says "alacsony" or a required column is empty.</summary>
