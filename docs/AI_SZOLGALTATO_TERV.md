@@ -1,6 +1,6 @@
 # Terv: cserélhető AI-szolgáltató (claude_cli / claude_api / local)
 
-Állapot: **jóváhagyva** (2026-12-23), az 1–3. lépés kész · ág: `feature/ai-providers`
+Állapot: **jóváhagyva** (2026-12-23), az 1–4. lépés kész · ág: `feature/ai-providers`
 
 ## 1. A jelenlegi lánc
 
@@ -101,7 +101,7 @@ Minden lépés végén zöld tesztek és commit.
 1. **Mintaadat – kész:** 152 cikk, 25 partner, 40 `.eml` + elvárt JSON, ellenőrző tesztek, üres `samples/real/`.
 2. **Közös mag – kész:** `order` séma, új hibafajták, szüneteltetés, `exported_at` védelem, hívásnapló.
 3. **Promptcsomag – kész:** mentés, előnézet, betöltés, visszaállítás.
-4. **claude_cli:** folyamatkezelés, belépésfigyelés, kerethiány, hamis `claude` folyamattal tesztelve.
+4. **claude_cli – kész:** folyamatkezelés, belépésfigyelés, kerethiány, hamis `claude` folyamattal tesztelve.
 5. **claude_api:** SDK, DPAPI-kulcs, költség és havi plafon, hamis API-válaszokkal tesztelve.
 6. **Beállítások felület:** választó, kapcsolatteszt, állapotjelző, tartalék (alapból ki), váltásnapló.
 7. **Törzsadat és párosítás:** CSV a mintaadathoz; a Parquet olvasó akkor készül, ha megvan a valódi fájl.

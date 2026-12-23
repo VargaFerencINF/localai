@@ -21,7 +21,7 @@ public static class PerfReport
         {
             hardware,
             provider = llm.Provider,
-            model = llm.Model,
+            model = llm.ModelFor(null),
             samples = samples.Select(s => new { t = s.Time, cpu = s.Cpu, mem = s.MemoryUsedGb, memTotal = s.MemoryTotalGb, gpu = s.Gpu }),
             current = samples.LastOrDefault(),
             gpuMeasurable = samples.Any(s => s.Gpu is not null),

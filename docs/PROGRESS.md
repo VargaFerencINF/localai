@@ -422,3 +422,7 @@
 
 ## New look with five colour styles (2026-12-23)
 - Admin UI and add-on options page restyled, style picker in both. Not checked: real Thunderbird and Edge on Windows.
+
+## AI providers, step 4: claude_cli (2026-12-23)
+- Provider, sign-in monitor, typed errors, stand-in program; 589 C# tests. Selectable only in appsettings.json until step 6.
+- Next: step 5, `claude_api`.

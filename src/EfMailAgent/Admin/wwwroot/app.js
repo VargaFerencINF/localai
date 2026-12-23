@@ -262,6 +262,7 @@ async function renderOverview(container, args) {
           el('p', { text: `${message}${until ? ` Automatikus folytatás: ${formatDate(until)}.` : ''}` })),
         el('button', { type: 'button', onclick: async () => { await api('POST', '/llm/resume'); await refresh(); } }, 'Folytatás most')));
     }
+    if (overview.llm.warning) banner.append(el('div', { class: 'banner warn', id: 'login-banner' }, el('p', { text: overview.llm.warning })));
     cards.textContent = '';
     const llmState = overview.llm.reachable ? 'ok' : 'error';
     const review = overview.counts.needs_review ?? 0;

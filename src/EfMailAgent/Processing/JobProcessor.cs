@@ -228,7 +228,7 @@ public sealed class JobProcessor(
             Messages = messages,
             Schema = schema,
             SchemaName = rule.Id.Replace('-', '_'),
-            Model = rule.Llm.Model ?? llmSettings.Model,
+            Model = llmSettings.ModelFor(rule.Llm.Model),
             Temperature = rule.Llm.Temperature ?? llmSettings.Temperature,
             NumCtx = llmSettings.NumCtx,
             Think = llmSettings.Think,

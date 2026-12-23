@@ -66,7 +66,7 @@ public static class ApiEndpoints
         var set = rules.Current;
         var status = health.Reachable && set.InvalidFolders.Count == 0 ? "ok" : "degraded";
         return Results.Ok(new HealthResponse(status, VersionInfo.Current, health.Reachable, queue.QueueLength(), set.Version,
-            settings.Llm.Provider, string.IsNullOrWhiteSpace(settings.Llm.Model) ? null : settings.Llm.Model, health.Error,
+            settings.Llm.Provider, string.IsNullOrWhiteSpace(settings.Llm.ModelFor(null)) ? null : settings.Llm.ModelFor(null), health.Error,
             worker.InOutage, set.Rules.Count, set.InvalidFolders.Count));
     }
 

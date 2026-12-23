@@ -9,7 +9,7 @@ namespace EfMailAgent.Llm;
 public sealed class ReloadableLlmClient(EffectiveSettings settings) : ILlmClient
 {
     private readonly object _lock = new();
-    private (string Provider, string BaseUrl, string MockDir, int MockDelayMs) _key;
+    private (string Provider, string BaseUrl, string MockDir, int MockDelayMs, string CliPath) _key;
     private ILlmClient? _current;
 
     public string Provider => Current.Provider;
@@ -19,7 +19,7 @@ public sealed class ReloadableLlmClient(EffectiveSettings settings) : ILlmClient
         get
         {
             var llm = settings.Settings.Llm;
-            var key = (llm.Provider, llm.BaseUrl, llm.MockDir, llm.MockDelayMs);
+            var key = (llm.Provider, llm.BaseUrl, llm.MockDir, llm.MockDelayMs, llm.ClaudeCli.Path);
             lock (_lock)
             {
                 if (_current is null || key != _key)

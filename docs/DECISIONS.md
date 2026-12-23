@@ -831,3 +831,20 @@ Rézorsó, Kavics, each light and dark (system setting by default). The choice i
 separately in the program window and in Thunderbird. Font: Atkinson Hyperlegible Next (SIL OFL 1.1, embedded, no
 network), chosen because 0/O and 1/l/I differ clearly in article codes. A test checks WCAG AA contrast in every style.
 The Áttekintés cards became one line in the order a letter passes them. The add-on was changed on the owner's request.
+
+### D-1211 `claude_cli` provider
+The installed, unmodified `claude` program runs as a child process without a shell; system prompt in a temporary file
+(deleted after the call), letter on stdin, empty working folder, no tools, one call at a time per process. Differences
+from the requested command line: `--output-format stream-json --verbose` instead of `json` (only this has the reset
+time of the allowance as a number), and more variables are removed (`ClaudeCli.RemovedVariables`). Extra guards:
+- `init.apiKeySource` must be `none` / `oauth`; anything else stops the call at once (it would be billed separately).
+- The first `api_retry` with a sign-in or billing error stops the call: Claude Code itself would retry for minutes.
+- `isUsingOverage` stops the queue until the reset unless `Llm.ClaudeCli.AllowExtraUsage` is true.
+- On Windows only the native `claude.exe` is accepted, not the npm script `claude.cmd`; minimum version 2.1.318.
+`auth status` is read on start and hourly (every minute while it is bad); it proves only that a sign-in is stored, so a
+queue paused by a refused call goes on by itself only when the sign-in changed. No cost is stored for these calls.
+`rule.llm.model` names a local model and is ignored here. Tests use `src/FakeClaude`, a stand-in program.
+
+### D-1212 First real run of the new prompt
+2026-12-23, Linux sandbox, `claude_cli` with `claude-haiku-5-5`, three generated letters (22, 37, 40): 7-9 s each, every
+item, quantity and unit as expected. The full comparison is step 8. Not run on Windows with the real program yet.

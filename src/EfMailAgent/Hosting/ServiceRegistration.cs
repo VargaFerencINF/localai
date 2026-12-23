@@ -33,7 +33,9 @@ public static class ServiceRegistration
         services.AddSingleton(_ => new JobDatabase(settings.DataDir));
         services.AddSingleton(sp => new JobQueue(sp.GetRequiredService<JobDatabase>(), sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton(sp => new ProviderPauseStore(sp.GetRequiredService<JobDatabase>()));
-        services.AddSingleton<ILlmClient>(_ => new ReloadableLlmClient(settings));
+        services.AddSingleton(_ => new ReloadableLlmClient(settings));
+        services.AddSingleton<ILlmClient>(sp => sp.GetRequiredService<ReloadableLlmClient>());
+        services.AddSingleton<Llm.Claude.ClaudeAuthMonitor>();
         services.AddSingleton(sp => new CsvWriter(settings, sp.GetRequiredService<TimeZoneInfo>(), sp.GetRequiredService<ILogger<CsvWriter>>()));
         services.AddSingleton(sp => new JobProcessor(
             sp.GetRequiredService<RuleRepository>(),
@@ -52,6 +54,7 @@ public static class ServiceRegistration
     /// <summary>Adds the worker as a hosted service (service / console host).</summary>
     public static IServiceCollection AddEfMailAgentWorker(this IServiceCollection services) =>
         services.AddHostedService(sp => sp.GetRequiredService<JobWorker>())
+            .AddHostedService(sp => sp.GetRequiredService<Llm.Claude.ClaudeAuthMonitor>())
             .AddSingleton<DailySummaryService>()
             .AddHostedService(sp => sp.GetRequiredService<DailySummaryService>());
 }

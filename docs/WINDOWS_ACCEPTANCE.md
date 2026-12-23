@@ -205,3 +205,9 @@ Valódi Thunderbirddel, valódi helyi modellel, a v1.0.0 telepítővel.
 
 - [ ] A program ablakában (Edge) a Megjelenés menüben mind az öt színstílus vált, és újraindítás után megmarad.
 - [ ] Thunderbirdben a bővítmény beállítási oldala az új kinézettel jelenik meg, a színstílus itt is választható.
+
+## Következő kiadás: előfizetéses Claude mód (claude_cli)
+
+- [ ] Natív Claude Code telepítve, `claude auth login` a programot futtató Windows-felhasználóval; egy levél lefut.
+- [ ] `claude auth logout` után a sor megáll érthető üzenettel, újbóli belépés után magától folytatja.
+- [ ] LocalSystem alatt futó szolgáltatásnál érthető hibaüzenet jelenik meg.

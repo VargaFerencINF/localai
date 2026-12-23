@@ -25,9 +25,13 @@ public static class LlmProviders
 {
     public const string Ollama = "ollama";
     public const string OpenAiCompatible = "openai_compatible";
+    public const string ClaudeCli = "claude_cli";
     public const string Mock = "mock";
 
-    public static readonly IReadOnlyList<string> All = [Ollama, OpenAiCompatible, Mock];
+    public static readonly IReadOnlyList<string> All = [Ollama, OpenAiCompatible, ClaudeCli, Mock];
+
+    /// <summary>Providers that send the letters out of this machine.</summary>
+    public static bool IsCloud(string provider) => provider is ClaudeCli;
 }
 
 public sealed class LlmSettings
@@ -48,6 +52,27 @@ public sealed class LlmSettings
     public string MockDir { get; set; } = "";
 
     public int MockDelayMs { get; set; } = 1500;
+
+    /// <summary>Settings of the claude_cli provider (installed Claude Code, subscription sign-in).</summary>
+    public ClaudeCliSettings ClaudeCli { get; set; } = new();
+
+    /// <summary>The model of the active provider. A rule's own llm.model names a local model, so it does not apply to Claude.</summary>
+    public string ModelFor(string? ruleModel) => Provider switch
+    {
+        LlmProviders.ClaudeCli => ClaudeCli.Model,
+        _ => ruleModel ?? Model,
+    };
+}
+
+public sealed class ClaudeCliSettings
+{
+    /// <summary>Full path of claude.exe; empty: the default install folder of the user, then the PATH.</summary>
+    public string Path { get; set; } = "";
+
+    public string Model { get; set; } = "claude-haiku-5-5";
+
+    /// <summary>False: processing stops when the allowance is used up, even if the account would allow paid extra usage.</summary>
+    public bool AllowExtraUsage { get; set; }
 }
 
 /// <summary>Relative paths are resolved against the data directory.</summary>

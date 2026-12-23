@@ -53,7 +53,7 @@ internal static class BenchmarkCommand
 
             var processor = provider.GetRequiredService<JobProcessor>();
             var llm = context.Settings.Settings.Llm;
-            output.WriteLine($"Szabály: {rule.Id}, AI: {processor.Llm.Provider}{(llm.Model.Length > 0 ? " / " + (rule.Llm.Model ?? llm.Model) : "")}, levelek: {samples.Count}, ismétlés: {Math.Max(1, parse.GetValue(repeat))}");
+            output.WriteLine($"Szabály: {rule.Id}, AI: {processor.Llm.Provider}{(llm.ModelFor(rule.Llm.Model) is { Length: > 0 } model ? " / " + model : "")}, levelek: {samples.Count}, ismétlés: {Math.Max(1, parse.GetValue(repeat))}");
             output.WriteLine();
             output.WriteLine($"{"FÁJL",-42} {"ÁLLAPOT",-14} {"SOR",4} {"IDŐ (mp)",9}");
 
@@ -95,7 +95,7 @@ internal static class BenchmarkCommand
             output.WriteLine(string.Format(hu, "Átlag: {0:0.0} mp/levél, leglassabb: {1:0.0} mp, összesen: {2:0.0} mp{3}  (* = javító hívás is kellett)",
                 durations.Average(), durations.Max(), durations.Sum(), failures > 0 ? $", sikertelen hívás: {failures}" : ""));
             context.Log.Information("benchmark {RuleId}: átlag {Average:0.0} mp/levél, {Count} futás, {Provider} {Model}",
-                rule.Id, durations.Average(), durations.Count, processor.Llm.Provider, rule.Llm.Model ?? llm.Model);
+                rule.Id, durations.Average(), durations.Count, processor.Llm.Provider, llm.ModelFor(rule.Llm.Model));
             return failures == 0 ? ExitCodes.Ok : ExitCodes.ProcessingFailed;
         });
         root.Subcommands.Add(command);

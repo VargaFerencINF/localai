@@ -23,6 +23,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\EfMailAgent\EfMailAgent.csproj" />
+    <ProjectReference Include="..\FakeClaude\FakeClaude.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -105,7 +105,7 @@ public static class AdminEndpoints
         });
 
         // ---- overview & jobs ----
-        api.MapGet("/overview", async (LlmHealthCache health, JobQueue queue, RuleRepository rules, EffectiveSettings settings, JobWorker worker, JobProcessor processor, AddonSetupService addonSetup,
+        api.MapGet("/overview", async (LlmHealthCache health, JobQueue queue, RuleRepository rules, EffectiveSettings settings, JobWorker worker, JobProcessor processor, ReloadableLlmClient reloadable, AddonSetupService addonSetup,
             CancellationToken cancellationToken) =>
         {
             var llm = await health.GetAsync(cancellationToken);
@@ -118,11 +118,13 @@ public static class AdminEndpoints
                 llm = new
                 {
                     provider = settings.Settings.Llm.Provider,
-                    model = settings.Settings.Llm.Model,
+                    model = settings.Settings.Llm.ModelFor(null),
                     baseUrl = settings.Settings.Llm.BaseUrl,
                     reachable = llm.Reachable,
                     error = llm.Error,
                     outage = worker.InOutage,
+                    cloud = LlmProviders.IsCloud(settings.Settings.Llm.Provider),
+                    warning = (reloadable.Current as Llm.Claude.ClaudeCliClient)?.Cli.LastStatus?.Warning,
                     pause = processor.ActivePause() is { } p ? new { kind = p.Kind.ToString(), p.Message, p.Since, p.Until } : null,
                 },
                 queueLength = queue.QueueLength(),
@@ -280,7 +282,7 @@ public static class AdminEndpoints
             var input = new PromptInput(request.From, request.Subject, request.ReceivedAt ?? time.GetUtcNow(), request.Body, []);
             var stopwatch = Stopwatch.StartNew();
             var columns = rule.Output.Columns.Select(c => new { c.Name, type = c.Type.ToString().ToLowerInvariant(), c.Required, c.Description });
-            var model = rule.Llm.Model ?? settings.Settings.Llm.Model;
+            var model = settings.Settings.Llm.ModelFor(rule.Llm.Model);
             try
             {
                 var result = await processor.ExtractAsync(rule, set.BaseSystemPrompt, input, job: null, cancellationToken);

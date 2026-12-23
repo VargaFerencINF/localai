@@ -42,7 +42,7 @@ internal static class RunCommand
 
         context.Log.Information("EfMailAgent fut: http://127.0.0.1:{Port}/api (LLM: {Provider}{Model}), adatmappa: {DataDir}. Leállítás: Ctrl+C.",
             port, settings.Settings.Llm.Provider,
-            string.IsNullOrWhiteSpace(settings.Settings.Llm.Model) ? "" : ", " + settings.Settings.Llm.Model, settings.DataDirectory.Path);
+            string.IsNullOrWhiteSpace(settings.Settings.Llm.ModelFor(null)) ? "" : ", " + settings.Settings.Llm.ModelFor(null), settings.DataDirectory.Path);
 
         var health = await app.Services.GetRequiredService<ILlmClient>().CheckHealthAsync(cancellationToken);
         if (!health.Reachable)

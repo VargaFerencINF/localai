@@ -14,13 +14,15 @@ public static class SettingsValidator
 
         if (!LlmProviders.All.Contains(s.Llm.Provider))
             errors.Add($"Llm.Provider ismeretlen: '{s.Llm.Provider}' (megengedett: {string.Join(", ", LlmProviders.All)}).");
-        if (s.Llm.Provider != LlmProviders.Mock
+        if (s.Llm.Provider is LlmProviders.Ollama or LlmProviders.OpenAiCompatible
             && !Uri.TryCreate(s.Llm.BaseUrl, UriKind.Absolute, out _))
             errors.Add($"Llm.BaseUrl érvénytelen URL: '{s.Llm.BaseUrl}'.");
         if (s.Llm.TimeoutSeconds is < 1 or > 3600)
             errors.Add($"Llm.TimeoutSeconds érvénytelen: {s.Llm.TimeoutSeconds} (1 és 3600 közötti szám kell).");
         if (s.Llm.Temperature is < 0 or > 2)
             errors.Add($"Llm.Temperature érvénytelen: {s.Llm.Temperature} (0 és 2 közötti szám kell).");
+        if (s.Llm.Provider == LlmProviders.ClaudeCli && string.IsNullOrWhiteSpace(s.Llm.ClaudeCli.Model))
+            errors.Add("Llm.ClaudeCli.Model megadása kötelező a 'claude_cli' szolgáltatónál.");
         if (s.Llm.NumCtx < 0)
             errors.Add($"Llm.NumCtx nem lehet negatív: {s.Llm.NumCtx}.");
         if (s.Llm.Provider == LlmProviders.Mock && string.IsNullOrWhiteSpace(s.Llm.MockDir))
