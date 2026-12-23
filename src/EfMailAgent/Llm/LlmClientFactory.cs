@@ -4,11 +4,11 @@ namespace EfMailAgent.Llm;
 
 public static class LlmClientFactory
 {
-    public static ILlmClient Create(EffectiveSettings settings, HttpClient? httpClient = null)
+    public static ILlmClient Create(EffectiveSettings settings, HttpClient? httpClient = null, string? provider = null)
     {
         var llm = settings.Settings.Llm;
         httpClient ??= new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
-        return llm.Provider switch
+        return (provider ?? llm.Provider) switch
         {
             LlmProviders.Ollama => new OllamaClient(httpClient, llm.BaseUrl),
             LlmProviders.OpenAiCompatible => new OpenAiCompatibleClient(httpClient, llm.BaseUrl),
@@ -16,7 +16,7 @@ public static class LlmClientFactory
                 Path.Combine(settings.DataDir, "claude"), TimeProvider.System), llm.ClaudeCli, TimeProvider.System),
             LlmProviders.ClaudeApi => new Claude.ClaudeApiClient(llm.ClaudeApi, Security.SecretStore.Create(settings.DataDir), TimeProvider.System),
             LlmProviders.Mock => new MockLlmClient(llm.MockDir, llm.MockDelayMs, Path.Combine(settings.DataDir, "mock-prompts")),
-            _ => throw new InvalidOperationException($"Ismeretlen LLM szolgáltató: {llm.Provider}"),
+            _ => throw new InvalidOperationException($"Ismeretlen LLM szolgáltató: {provider ?? llm.Provider}"),
         };
     }
 }

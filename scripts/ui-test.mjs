@@ -342,6 +342,7 @@ try {
   await check('„Kapcsolat tesztelése” mentés előtt is működik', async () => {
     await page.click('text=Kapcsolat tesztelése');
     await until(async () => (await page.textContent('#page')).includes('Kapcsolat rendben'), 'nincs „Kapcsolat rendben”');
+    await until(async () => (await page.textContent('#page')).includes('A próbalevél feldolgozva: 5 tétel'), 'a próbalevél nem futott végig');
   });
   await check('mentés: azonnal érvényes, újraindítás nélkül', async () => {
     await page.click('button.primary:has-text("Mentés")');
@@ -588,6 +589,45 @@ try {
     newFile = done.outputFile;
     assert(/panasz_\d{8}\.csv$/.test(newFile), `fájl: ${newFile}`);
     assert(readFileSync(newFile, 'utf8').startsWith('\uFEFFjob_id;'), 'az új fájl nem fejléccel kezdődik');
+  });
+
+  await section('8b. Beállítások: AI-szolgáltató');
+  await check('szolgáltatóváltó: mindhárom mód a saját mezőit mutatja', async () => {
+    await go(page, '#/beallitasok');
+    await page.waitForSelector('#provider-section .mode-card');
+    await until(async () => (await page.textContent('#llm-status')).includes('Várósor'), 'nincs állapot');
+    assert(await page.isVisible('#set-provider') && await page.isVisible('#ollama-wizard'), 'a helyi mód mezői nem látszanak');
+    await page.check('input[name="llm-mode"][value="claude_cli"]');
+    assert(await page.isVisible('#cli-panel') && !(await page.isVisible('#set-provider')) && !(await page.isVisible('#ollama-wizard')), 'az előfizetéses mód mezői hibásak');
+    await shot(page, '15-claude-elofizetes');
+    await page.check('input[name="llm-mode"][value="claude_api"]');
+    assert(await page.isVisible('#api-panel') && !(await page.isVisible('#cli-panel')), 'az API mód mezői hibásak');
+    const choices = await page.locator('#set-fallback option').evaluateAll((o) => o.map((x) => x.value));
+    assert((await page.inputValue('#set-fallback')) === '' && !choices.includes('claude_api'), `a tartalék hibás: ${choices}`);
+  });
+  await check('API-kulcs: rossz kulcsot nem fogad el, a jóból csak az utolsó 4 karakter látszik, törölhető', async () => {
+    await page.fill('#set-api-key', 'nem-kulcs');
+    await page.click('#save-key');
+    await until(async () => (await page.textContent('#api-panel')).includes('Ez nem Claude API-kulcs'), 'nincs hibaüzenet');
+    await page.fill('#set-api-key', 'sk-ant-api03-felulet-teszt-kulcs-WXYZ');
+    await page.click('#save-key');
+    await until(async () => (await page.textContent('#key-state')).includes('…WXYZ'), 'a kulcs vége nem látszik');
+    assert((await page.inputValue('#set-api-key')) === '' && !(await page.content()).includes('felulet-teszt'), 'a kulcs a lapon maradt');
+    await shot(page, '15-claude-api');
+    dialogAnswers.push(true);
+    await page.click('#api-panel button:has-text("Kulcs törlése")');
+    await until(async () => (await page.textContent('#key-state')).includes('Még nincs'), 'a kulcs nem törlődött');
+  });
+  await check('„Kapcsolat tesztelése” hiányzó kulcsnál és hiányzó claude.exe-nél: érthető hiba, mentés nélkül', async () => {
+    await page.click('#test-llm');
+    await until(async () => (await page.textContent('#provider-section')).includes('Nincs megadva Claude API-kulcs'), 'nincs hibaüzenet a kulcsról');
+    await page.check('input[name="llm-mode"][value="claude_cli"]');
+    await page.fill('#set-cli-path', join(work, 'nincs-ilyen.exe'));
+    await page.click('#test-llm');
+    await until(async () => (await page.textContent('#provider-section')).includes('nem található'), 'nincs hibaüzenet a programról');
+    await go(page, '#/attekintes');
+    await go(page, '#/beallitasok');
+    assert(await page.isChecked('input[name="llm-mode"][value="local"]'), 'mentés nélkül is átváltott');
   });
 
   await section('9. Beállítások: Thunderbird bővítmény és AI telepítő (Ollama)');

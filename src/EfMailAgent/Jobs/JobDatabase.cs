@@ -81,8 +81,7 @@ public sealed class JobDatabase
         );
         CREATE INDEX ix_llm_calls_created ON llm_calls (created_at);
         CREATE TABLE provider_state (
-            id       INTEGER PRIMARY KEY CHECK (id = 1),
-            provider TEXT NOT NULL,
+            provider TEXT PRIMARY KEY,
             kind     TEXT NOT NULL,
             message  TEXT NOT NULL,
             since    TEXT NOT NULL,

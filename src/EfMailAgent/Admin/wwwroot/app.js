@@ -4,6 +4,8 @@
 
 const STATUS_LABELS = { queued: 'sorban', processing: 'feldolgozás alatt', done: 'kész', needs_review: 'ellenőrzendő', failed: 'hiba' };
 const ROW_STATUS_LABELS = { ok: 'rendben', ellenorzendo: 'ellenőrzendő' };
+const PROVIDERS = { ollama: 'Helyi modell (Ollama)', openai_compatible: 'Helyi modell (OpenAI-kompatibilis)', claude_cli: 'Claude előfizetéssel', claude_api: 'Claude API-kulccsal', mock: 'Szimuláció (mock)' };
+const CLAUDE_MODELS = [['claude-haiku-5-5', 'gyors, a legolcsóbb'], ['claude-sonnet-5-6', 'erősebb, drágább'], ['claude-opus-5-6', 'a legerősebb, a legdrágább']];
 const FILE_KINDS = { rule: 'szabály', prompt: 'prompt', skill: 'skill', base: 'rendszerprompt', other: 'egyéb' };
 
 // ---------- helpers ----------
@@ -249,11 +251,16 @@ async function renderOverview(container, args) {
     banner.textContent = '';
     if (!overview.llm.reachable || (overview.llm.provider !== 'mock' && !overview.llm.model)) {
       banner.append(el('div', { class: 'banner warn', id: 'setup-banner' },
-        el('div', {}, el('strong', { text: overview.llm.reachable ? 'Nincs kiválasztva AI modell.' : 'Az AI (helyi LLM) nem érhető el.' }),
+        el('div', {}, el('strong', { text: overview.llm.reachable ? 'Nincs kiválasztva AI modell.' : 'Az AI nem érhető el.' }),
           el('p', { text: overview.llm.reachable
             ? 'Add meg a Beállítások oldalon, melyik modellel dolgozzon a program.'
-            : 'A beérkező levelek a sorban várnak, amíg az AI el nem érhető. Indítsd el az Ollamát / LM Studiót, vagy add meg a helyes címet és modellt a Beállítások oldalon.' })),
+            
+            : overview.llm.cloud ? `A beérkező levelek a sorban várnak. ${overview.llm.error ?? ''}` : 'A beérkező levelek a sorban várnak, amíg az AI el nem érhető. Indítsd el az Ollamát / LM Studiót, vagy add meg a helyes címet és modellt a Beállítások oldalon.' })),
         el('a', { class: 'button primary', href: '#/beallitasok' }, 'Beállítások megnyitása')));
+    }
+    if (overview.llm.substitute) {
+      banner.append(el('div', { class: 'banner warn', id: 'substitute-banner' }, el('div', {}, el('strong', { text: `Most a tartalék dolgozik: ${PROVIDERS[overview.llm.substitute.provider] ?? overview.llm.substitute.provider}.` }), el('p', { text: overview.llm.substitute.reason })),
+        el('button', { type: 'button', onclick: async () => { await api('POST', '/llm/resume'); await refresh(); } }, 'Vissza a beállítottra')));
     }
     if (overview.llm.pause) {
       const { message, until } = overview.llm.pause;
@@ -276,7 +283,7 @@ async function renderOverview(container, args) {
         overview.rules.invalid.length ? `Hibás: ${overview.rules.invalid.join(', ')}` : `${overview.rules.valid} érvényes szabály`),
       queue,
       statCard('AI', llmState, overview.llm.reachable ? 'elérhető' : 'nem érhető el',
-        [overview.llm.provider, overview.llm.model, overview.llm.error].filter(Boolean).join(', ')),
+        [PROVIDERS[overview.llm.provider] ?? overview.llm.provider, overview.llm.model, overview.llm.error].filter(Boolean).join(', ')),
       statCard('Ellenőrzendő', review > 0 ? 'warn' : 'ok', review ? `${review} feladat` : 'nincs',
         review ? el('a', { href: '#/attekintes?allapot=needs_review', onclick: () => { filter = 'needs_review'; } }, 'Ellenőrzendők megnyitása') : 'Minden levél egyértelmű volt.'));
     drawChips(overview.counts);
@@ -382,6 +389,7 @@ async function openJob(id) {
       ...meta('Beérkezett', formatDate(job.receivedAt)), ...meta('Sorba került', formatDate(job.createdAt)), ...meta('Befejeződött', formatDate(job.finishedAt)),
       ...meta('Kísérletek', job.attempts), ...meta('Feldolgozási idő', job.durationMs ? `${(job.durationMs / 1000).toFixed(1)} s` : '–'),
       ...meta('AI modell, sebesség', job.llmModel || job.tokensPerSecond ? `${job.llmModel ?? ''}${job.tokensPerSecond ? ` · ${job.tokensPerSecond.toLocaleString('hu-HU')} token/mp` : ''}${job.outputTokens ? ` · ${job.promptTokens ?? '?'} + ${job.outputTokens} token` : ''}` : '–'),
+      ...(job.provider ? meta('Szolgáltató', `${PROVIDERS[job.provider] ?? job.provider}${job.costUsd ? `, becsült költség: ${job.costUsd.toLocaleString('hu-HU', { maximumFractionDigits: 5 })} USD` : ''}`) : []),
       ...meta('Sorok', job.rowCount ?? '–'), ...meta('CSV fájl', job.outputFile ?? '–'),
       ...meta('Mellékletek', job.attachmentNames?.length ? job.attachmentNames.join(', ') : '–')),
     el('h3', { text: 'Kinyert sorok' }),
@@ -732,7 +740,7 @@ async function renderSettings(container) {
 
   const provider = el('select', { id: 'set-provider' },
     el('option', { value: 'ollama', text: 'Ollama' }), el('option', { value: 'openai_compatible', text: 'OpenAI-kompatibilis (LM Studio, llama.cpp)' }), el('option', { value: 'mock', text: 'Mock (fejlesztői szimuláció)' }));
-  provider.value = s.llm.provider;
+  provider.value = s.llm.provider.startsWith('claude_') ? s.llm.localProvider : s.llm.provider;
   const baseUrl = input('set-baseurl', s.llm.baseUrl, { type: 'url' });
   const model = input('set-model', s.llm.model, { list: 'model-list', placeholder: 'pl. qwen3.5:9b' });
   const modelList = el('datalist', { id: 'model-list' });
@@ -759,18 +767,128 @@ async function renderSettings(container) {
   provider.addEventListener('change', updateMock);
   updateMock();
 
-  async function testLlm() {
-    llmStatus.textContent = '';
-    llmStatus.append(el('div', { class: 'row' }, el('span', { class: 'spinner' }), 'Kapcsolódás…'));
+  // ---- the chosen way of working: local model, Claude subscription, Claude API ----
+  const cliPath = input('set-cli-path', s.llm.claudeCli.path, { placeholder: 'üresen: a program megkeresi' });
+  const cliModel = input('set-cli-model', s.llm.claudeCli.model, { list: 'claude-models' });
+  const cliExtra = el('input', { id: 'set-cli-extra', type: 'checkbox', checked: s.llm.claudeCli.allowExtraUsage });
+  const apiModel = input('set-api-model', s.llm.claudeApi.model, { list: 'claude-models' });
+  const apiBudget = input('set-api-budget', s.llm.claudeApi.monthlyBudgetUsd, { type: 'number', min: 0, step: 1 });
+  const apiInput = input('set-api-input', s.llm.claudeApi.inputPrice, { type: 'number', min: 0, step: 0.01 });
+  const apiOutput = input('set-api-output', s.llm.claudeApi.outputPrice, { type: 'number', min: 0, step: 0.01 });
+  const apiMax = input('set-api-max', s.llm.claudeApi.maxOutputTokens, { type: 'number', min: 1000, max: 128000, step: 1000 });
+  const claudeModels = el('datalist', { id: 'claude-models' }, CLAUDE_MODELS.map(([id, text]) => el('option', { value: id, text })));
+  // The price belongs to the model: after a change it has to be entered (or looked up) again.
+  apiModel.addEventListener('change', () => { if (apiModel.value.trim() !== s.llm.claudeApi.model) { apiInput.value = ''; apiOutput.value = ''; } });
+
+  let mode = s.llm.provider.startsWith('claude_') ? s.llm.provider : 'local';
+  const selectedProvider = () => (mode === 'local' ? provider.value : mode);
+  const llmPayload = () => ({
+    provider: selectedProvider(), baseUrl: baseUrl.value, model: model.value, timeoutSeconds: Number(timeout.value), temperature: Number(temperature.value),
+    numCtx: Number(numCtx.value), think: think.checked, mockDir: mockDir.value, mockDelayMs: Number(mockDelay.value), fallback: fallback.value,
+    claudeCli: { path: cliPath.value, model: cliModel.value, allowExtraUsage: cliExtra.checked },
+    claudeApi: { model: apiModel.value, maxOutputTokens: Number(apiMax.value), monthlyBudgetUsd: Number(apiBudget.value),
+      inputPrice: apiInput.value === '' ? null : Number(apiInput.value), outputPrice: apiOutput.value === '' ? null : Number(apiOutput.value) },
+  });
+
+  const fallback = el('select', { id: 'set-fallback' });
+  function drawFallback() {
+    const value = fallback.value || s.llm.fallback;
+    fallback.textContent = '';
+    fallback.append(el('option', { value: '', text: 'Kikapcsolva' }));
+    if (mode !== 'local') fallback.append(el('option', { value: 'local', text: 'Helyi modell' }));
+    if (mode !== 'claude_cli') fallback.append(el('option', { value: 'claude_cli', text: 'Claude előfizetéssel' }));
+    fallback.value = [...fallback.options].some((o) => o.value === value) ? value : '';
+  }
+
+  const keyState = el('p', { id: 'key-state' });
+  const keyInput = el('input', { id: 'set-api-key', type: 'password', placeholder: 'sk-ant-…', autocomplete: 'off', spellcheck: false });
+  const keyMessage = el('div');
+  async function saveKey(remove) {
+    keyMessage.textContent = '';
     try {
-      const r = await api('POST', '/settings/test-llm', { provider: provider.value, baseUrl: baseUrl.value, mockDir: mockDir.value });
-      llmStatus.textContent = '';
-      modelList.textContent = '';
-      for (const m of r.models ?? []) modelList.append(el('option', { value: m }));
-      llmStatus.append(r.reachable
-        ? messageList([], model.value && r.models?.length && !r.models.includes(model.value) ? [`A(z) "${model.value}" modell nincs a szerver listáján.`] : [],
-          `Kapcsolat rendben (${r.durationMs} ms). Elérhető modellek: ${r.models?.length ? r.models.join(', ') : 'nincs'}.`)
-        : messageList([`Nem érhető el: ${r.error}`]));
+      if (remove) { if (!confirm('Törlöd a tárolt API-kulcsot?')) return; await api('DELETE', '/llm/claude-key'); } else await api('PUT', '/llm/claude-key', { key: keyInput.value });
+      keyInput.value = '';
+      toast(remove ? 'A kulcs törölve.' : 'A kulcs titkosítva tárolva.', 'ok');
+      await drawStatus();
+    } catch (error) { keyMessage.append(messageList([error.message])); }
+  }
+
+  const statusBox = el('dl', { class: 'meta', id: 'llm-status' });
+  async function drawStatus() {
+    const st = await api('GET', '/llm/status');
+    const usd = (v) => `${v.toLocaleString('hu-HU', { minimumFractionDigits: 2, maximumFractionDigits: 4 })} USD`;
+    statusBox.textContent = '';
+    statusBox.append(...meta('Most ez dolgozik', `${PROVIDERS[st.provider] ?? st.provider}${st.model ? `, ${st.model}` : ''}`),
+      ...meta('Állapot', st.pause ? `szünetel: ${st.pause.message}` : st.reachable ? 'használható' : st.error));
+    if (st.claudeCli) statusBox.append(...meta('Claude-belépés', st.claudeCli.error ?? st.claudeCli.warning ?? `rendben${st.claudeCli.loginExpiresAt ? `, lejár: ${formatDate(st.claudeCli.loginExpiresAt)}` : ''} (Claude Code ${st.claudeCli.version})`));
+    if (st.provider === 'claude_api') statusBox.append(...meta('Költség ebben a hónapban', `${usd(st.claudeApi.spentUsd)}${st.claudeApi.budgetUsd > 0 ? `, plafon: ${usd(st.claudeApi.budgetUsd)}` : ', nincs plafon'} (becslés)`));
+    statusBox.append(...meta('Várósor', st.queueLength ? `${st.queueLength} levél` : 'üres'));
+    keyState.textContent = st.claudeApi.keyError ?? (st.claudeApi.keyStored ? `Van tárolt kulcs, a vége: …${st.claudeApi.keyTail ?? ''}` : 'Még nincs tárolt kulcs.');
+    keyDelete.hidden = !st.claudeApi.keyStored && !st.claudeApi.keyError;
+  }
+  const keyDelete = el('button', { type: 'button', class: 'danger', onclick: () => saveKey(true) }, 'Kulcs törlése');
+
+  const localPanel = el('div', { class: 'provider-panel' });
+  const cliPanel = el('div', { class: 'provider-panel', id: 'cli-panel' },
+    el('p', {}, 'A gépre telepített Claude Code dolgozik, a saját előfizetésed keretéből. A bejelentkezést te végzed parancssorban, ', el('strong', { text: 'ugyanazzal a Windows-felhasználóval, amelyik ezt a programot futtatja' }), ':'),
+    el('pre', { class: 'block', text: 'claude auth login' }),
+    el('p', { class: 'muted', text: 'A Pro és Max csomag kerete egyéni használatra szól. Folyamatos, felügyelet nélküli munkához az Anthropic az API-kulcsot javasolja.' }),
+    el('div', { class: 'form-grid' }, field('Modell', cliModel), field('A claude.exe helye', cliPath)),
+    el('label', { class: 'switch' }, cliExtra, 'A keret elfogyása után is dolgozhat, ha a fiókon be van kapcsolva a külön fizetős használat'));
+  const apiPanel = el('div', { class: 'provider-panel', id: 'api-panel' },
+    el('h3', { text: 'API-kulcs' }), keyState,
+    el('div', { class: 'row bottom' }, el('label', { class: 'field grow' }, el('span', { text: 'Új kulcs a Claude Console oldaláról' }), keyInput),
+      el('button', { type: 'button', id: 'save-key', onclick: () => saveKey(false) }, 'Kulcs tárolása'), keyDelete),
+    el('p', { class: 'muted small', text: 'A Windows titkosítva tárolja, csak az a felhasználó tudja megnyitni, amelyik a programot futtatja.' }), keyMessage,
+    el('h3', { text: 'Modell és költség' }),
+    el('div', { class: 'form-grid' }, field('Modell', apiModel), field('Havi költségplafon (USD)', apiBudget, '0 = nincs'),
+      field('Bemenet ára (USD)', apiInput, '1 millió token'), field('Kimenet ára (USD)', apiOutput, '1 millió token'), field('Leghosszabb válasz (token)', apiMax)),
+    el('p', { class: 'muted small', text: 'Az árakból csak a becsült költség készül. A plafont elérve a feldolgozás a következő hónapig megáll.' }));
+
+  const MODES = [
+    ['local', 'Helyi modell', 'Ezen a gépen fut, a levelek nem hagyják el a gépet. Videókártya nélkül lassú.'],
+    ['claude_cli', 'Claude előfizetéssel', 'A Claude Code programon keresztül, a Claude-előfizetés keretéből. A levelek az Anthropichoz kerülnek.'],
+    ['claude_api', 'Claude API-kulccsal', 'Használat szerint fizetsz, levelenként. A levelek az Anthropichoz kerülnek.'],
+  ];
+  const modeBox = el('fieldset', { class: 'mode-cards' }, el('legend', { class: 'visually-hidden', text: 'AI-szolgáltató' }),
+    MODES.map(([id, title, text]) => el('label', { class: 'mode-card' },
+      el('input', { type: 'radio', name: 'llm-mode', value: id, checked: id === mode, onchange: () => { mode = id; updateMode(); } }),
+      el('span', {}, el('strong', { text: title }), el('span', { class: 'muted small', text })))));
+  function updateMode() {
+    localPanel.hidden = mode !== 'local';
+    cliPanel.hidden = mode !== 'claude_cli';
+    apiPanel.hidden = mode !== 'claude_api';
+    ollamaCard.hidden = mode !== 'local';
+    llmStatus.textContent = '';
+    drawFallback();
+  }
+
+  /** Local servers answer the short question first (and tell their models); then one built-in letter runs through. */
+  async function testLlm() {
+    const wait = (text) => { llmStatus.append(el('div', { class: 'row', id: 'llm-wait' }, el('span', { class: 'spinner' }), text)); };
+    llmStatus.textContent = '';
+    wait('Kapcsolódás…');
+    try {
+      if (mode === 'local') {
+        const r = await api('POST', '/settings/test-llm', { provider: provider.value, baseUrl: baseUrl.value, mockDir: mockDir.value });
+        llmStatus.textContent = '';
+        modelList.textContent = '';
+        for (const m of r.models ?? []) modelList.append(el('option', { value: m }));
+        if (!r.reachable) { llmStatus.append(messageList([`Nem érhető el: ${r.error}`])); return; }
+        llmStatus.append(messageList([], model.value && r.models?.length && !r.models.includes(model.value) ? [`A(z) "${model.value}" modell nincs a szerver listáján.`] : [],
+          `Kapcsolat rendben (${r.durationMs} ms). Elérhető modellek: ${r.models?.length ? r.models.join(', ') : 'nincs'}.`));
+        wait('Próbalevél feldolgozása… Helyi modellel ez percekig is tarthat.');
+      } else {
+        llmStatus.textContent = '';
+        wait('Próbalevél feldolgozása…');
+      }
+      const t = await api('POST', '/llm/test', llmPayload());
+      $('llm-wait')?.remove();
+      if (!t.ok) { llmStatus.append(messageList([t.error])); return; }
+      const cost = t.costUsd === null ? '' : `, becsült költség: ${t.costUsd.toLocaleString('hu-HU', { maximumFractionDigits: 5 })} USD`;
+      const text = `A próbalevél feldolgozva: ${t.rows.length} tétel, ${(t.durationMs / 1000).toLocaleString('hu-HU', { maximumFractionDigits: 1 })} mp${cost}.`;
+      add(llmStatus, messageList([], t.asExpected === false ? ['A válasz formája jó, de a tartalma nem az, amit a próbalevélnél vártunk. Nézd át a sorokat.'] : [], text),
+        t.rows.length ? rowsTable(['cikk_megnevezes', 'mennyiseg', 'mennyisegi_egyseg', 'levelbeli_cikkszam', 'megjegyzes'], t.rows) : null);
     } catch (error) {
       llmStatus.textContent = '';
       llmStatus.append(messageList([error.message]));
@@ -781,8 +899,7 @@ async function renderSettings(container) {
     saveStatus.textContent = '';
     try {
       const r = await api('PUT', '/settings', {
-        llm: { provider: provider.value, baseUrl: baseUrl.value, model: model.value, timeoutSeconds: Number(timeout.value), temperature: Number(temperature.value),
-          numCtx: Number(numCtx.value), think: think.checked, mockDir: mockDir.value, mockDelayMs: Number(mockDelay.value) },
+        llm: llmPayload(),
         csv: { delimiter: delimiter.value, decimalSeparator: decimal.value, encoding: encoding.value, lockRetrySeconds: Number(lockRetry.value) },
         outputFolder: output.value,
         port: Number(port.value),
@@ -790,6 +907,7 @@ async function renderSettings(container) {
       const notes = [];
       if (r.appliedNow.length) notes.push(`Azonnal érvényes: ${r.appliedNow.join(', ')}.`);
       saveStatus.append(messageList([], r.restartRequired.map((x) => `Újraindítás szükséges: ${x}`), `Mentve az appsettings.json-ba. ${notes.join(' ')}`));
+      await drawStatus();
     } catch (error) {
       saveStatus.append(messageList(error.body?.errors ?? [error.message]));
     }
@@ -800,14 +918,14 @@ async function renderSettings(container) {
   container.append(
     el('div', { class: 'page-header' }, el('div', {}, el('h1', { text: 'Beállítások' }), el('p', { class: 'muted', text: `Fájl: ${s.settingsFile}` }))),
     el('div', { class: 'stack' },
-      ollamaCard,
-      el('section', { class: 'card' }, el('h2', { text: 'AI (LLM) kapcsolat – kézi beállítás' }),
-        el('div', { class: 'form-grid' }, field('Szolgáltató', provider), field('Szerver címe', baseUrl, 'Ollama: http://127.0.0.1:11434'), field('Modell', model), modelList,
-          field('Temperature', temperature, '0 = determinisztikus'), field('Időkorlát (mp)', timeout), field('Kontextus (num_ctx)', numCtx, 'Ollama, token')),
-        el('label', { class: 'switch' }, think, 'Gondolkodó mód (think) – általában kikapcsolva'),
-        mockFields,
-        el('div', { class: 'row' }, el('button', { type: 'button', onclick: testLlm }, 'Kapcsolat tesztelése'), el('span', { class: 'muted small', text: 'A modell-lista a tesztelés után a Modell mező javaslataiban jelenik meg.' })),
+      el('section', { class: 'card', id: 'provider-section' }, el('h2', { text: 'AI-szolgáltató' }), statusBox, modeBox, claudeModels, localPanel, cliPanel, apiPanel,
+        el('h3', { text: 'Minden szolgáltatónál' }),
+        el('div', { class: 'form-grid' }, field('Időkorlát (mp)', timeout, 'egy levélre'), field('Tartalék szolgáltató', fallback, 'ha a beállított nem tud dolgozni')),
+        el('p', { class: 'muted small', text: 'Tartalék nélkül a levelek megvárják a szolgáltatót. A program magától soha nem vált a fizetős API-ra, ezért az itt nem választható.' }),
+        el('div', { class: 'row' }, el('button', { type: 'button', id: 'test-llm', onclick: testLlm }, 'Kapcsolat tesztelése'),
+          el('span', { class: 'muted small', text: 'Egy beépített próbalevelet küld el, a mentetlen beállításokkal is.' })),
         llmStatus),
+      ollamaCard,
       el('section', { class: 'card', id: 'output-section' }, el('h2', { text: 'Kimenet: hova kerülnek a CSV fájlok' }),
         field('Kimeneti mappa', output, 'teljes út, pl. D:\\CSV vagy \\\\szerver\\megosztas\\csv; a mentés ellenőrzi, hogy írható-e'),
         el('p', { class: 'muted small', text: `Jelenleg: ${s.outputFolderResolved}` }),
@@ -824,6 +942,13 @@ async function renderSettings(container) {
           field('Adatmappa', el('input', { type: 'text', value: s.dataDir, readonly: true })))),
       el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', onclick: save }, 'Mentés'), el('span', { class: 'muted small', text: 'Az AI-, CSV- és mappabeállítások újraindítás nélkül érvényesek; a port változásához újraindítás kell.' })),
       saveStatus));
+  localPanel.append(
+    el('p', { class: 'muted small', text: 'Ollamához a lenti telepítő mindent beállít. Itt kézzel is megadhatod.' }),
+    el('div', { class: 'form-grid' }, field('Szerver típusa', provider), field('Szerver címe', baseUrl, 'Ollama: http://127.0.0.1:11434'), field('Modell', model), modelList,
+      field('Temperature', temperature, '0 = determinisztikus'), field('Kontextus (num_ctx)', numCtx, 'Ollama, token')),
+    el('label', { class: 'switch' }, think, 'Gondolkodó mód (think) – általában kikapcsolva'), mockFields);
+  updateMode();
+  drawStatus().catch((error) => statusBox.append(...meta('Állapot', error.message)));
   drawOllamaWizard(ollamaCard);
   drawAddonCard(addonCard);
 }

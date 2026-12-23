@@ -14,8 +14,8 @@ public sealed class ProviderPauseStore(JobDatabase database)
         using var connection = database.Open();
         using var command = connection.CreateCommand();
         command.CommandText = """
-            INSERT INTO provider_state (id, provider, kind, message, since, until) VALUES (1, $provider, $kind, $message, $since, $until)
-            ON CONFLICT (id) DO UPDATE SET provider = $provider, kind = $kind, message = $message, since = $since, until = $until
+            INSERT INTO provider_state (provider, kind, message, since, until) VALUES ($provider, $kind, $message, $since, $until)
+            ON CONFLICT (provider) DO UPDATE SET kind = $kind, message = $message, since = $since, until = $until
             """;
         command.Parameters.AddWithValue("$provider", pause.Provider);
         command.Parameters.AddWithValue("$kind", pause.Kind.ToString());
@@ -43,6 +43,15 @@ public sealed class ProviderPauseStore(JobDatabase database)
     }
 
     public void Clear() => Execute("DELETE FROM provider_state");
+
+    public void Clear(string provider)
+    {
+        using var connection = database.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM provider_state WHERE provider = $provider";
+        command.Parameters.AddWithValue("$provider", provider);
+        command.ExecuteNonQuery();
+    }
 
     public void ClearOpenEnded() => Execute("DELETE FROM provider_state WHERE until IS NULL");
 

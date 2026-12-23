@@ -7,7 +7,12 @@ using EfMailAgent.Configuration;
 namespace EfMailAgent.Admin;
 
 public sealed record LlmSettingsDto(string Provider, string BaseUrl, string Model, int TimeoutSeconds, double Temperature, int NumCtx,
-    bool Think, string MockDir, int MockDelayMs);
+    bool Think, string MockDir, int MockDelayMs, string? Fallback = null, string? LocalProvider = null, ClaudeCliDto? ClaudeCli = null, ClaudeApiDto? ClaudeApi = null);
+
+public sealed record ClaudeCliDto(string Path, string Model, bool AllowExtraUsage);
+
+/// <summary>Input and output price belong to Model (USD per million tokens); null: no price known.</summary>
+public sealed record ClaudeApiDto(string Model, int MaxOutputTokens, decimal MonthlyBudgetUsd, decimal? InputPrice, decimal? OutputPrice);
 
 public sealed record CsvSettingsDto(string Delimiter, string DecimalSeparator, string Encoding, int LockRetrySeconds);
 
@@ -33,7 +38,10 @@ public sealed class SettingsService(EffectiveSettings settings, LlmHealthCache h
         var token = s.Server.Token;
         return new SettingsDto(
             new LlmSettingsDto(s.Llm.Provider, s.Llm.BaseUrl, s.Llm.Model, s.Llm.TimeoutSeconds, s.Llm.Temperature, s.Llm.NumCtx, s.Llm.Think,
-                s.Llm.MockDir, s.Llm.MockDelayMs),
+                s.Llm.MockDir, s.Llm.MockDelayMs, s.Llm.Fallback, s.Llm.LocalProvider,
+                new ClaudeCliDto(s.Llm.ClaudeCli.Path, s.Llm.ClaudeCli.Model, s.Llm.ClaudeCli.AllowExtraUsage),
+                new ClaudeApiDto(s.Llm.ClaudeApi.Model, s.Llm.ClaudeApi.MaxOutputTokens, s.Llm.ClaudeApi.MonthlyBudgetUsd,
+                    s.Llm.ClaudeApi.PriceOf(s.Llm.ClaudeApi.Model)?.Input, s.Llm.ClaudeApi.PriceOf(s.Llm.ClaudeApi.Model)?.Output)),
             new CsvSettingsDto(s.Csv.Delimiter, s.Csv.DecimalSeparator, s.Csv.Encoding, s.Csv.LockRetrySeconds),
             s.Paths.Output, settings.OutputDir, s.Server.Port,
             token.Length > 8 ? $"{token[..4]}…{token[^4..]}" : "****", s.App.TimeZone, settings.SettingsFile, settings.DataDirectory.Path);
@@ -56,10 +64,7 @@ public sealed class SettingsService(EffectiveSettings settings, LlmHealthCache h
             var current = settings.Settings;
             var applied = new List<string>();
             var restart = new List<string>();
-            if (current.Llm.Provider != candidate.Llm.Provider || current.Llm.BaseUrl != candidate.Llm.BaseUrl || current.Llm.Model != candidate.Llm.Model
-                || current.Llm.TimeoutSeconds != candidate.Llm.TimeoutSeconds || current.Llm.Temperature != candidate.Llm.Temperature
-                || current.Llm.NumCtx != candidate.Llm.NumCtx || current.Llm.Think != candidate.Llm.Think || current.Llm.MockDir != candidate.Llm.MockDir
-                || current.Llm.MockDelayMs != candidate.Llm.MockDelayMs)
+            if (JsonSerializer.Serialize(current.Llm) != JsonSerializer.Serialize(candidate.Llm))
                 applied.Add("AI (LLM) beállítások");
             if (current.Csv.Delimiter != candidate.Csv.Delimiter || current.Csv.DecimalSeparator != candidate.Csv.DecimalSeparator
                 || current.Csv.Encoding != candidate.Csv.Encoding || current.Csv.LockRetrySeconds != candidate.Csv.LockRetrySeconds)
@@ -69,7 +74,7 @@ public sealed class SettingsService(EffectiveSettings settings, LlmHealthCache h
             if (current.Server.Port != candidate.Server.Port)
                 restart.Add("Port (a szolgáltatás újraindítása és az install-addon újrafuttatása kell, hogy az add-on az új portot kapja)");
 
-            WriteFile(update);
+            WriteFile(update, candidate.Llm);
 
             // Live apply: the same AppSettings instance is used everywhere.
             var port = current.Server.Port;
@@ -82,15 +87,7 @@ public sealed class SettingsService(EffectiveSettings settings, LlmHealthCache h
 
     private static void Apply(AppSettings target, SettingsUpdate update)
     {
-        target.Llm.Provider = update.Llm.Provider.Trim();
-        target.Llm.BaseUrl = update.Llm.BaseUrl.Trim();
-        target.Llm.Model = update.Llm.Model.Trim();
-        target.Llm.TimeoutSeconds = update.Llm.TimeoutSeconds;
-        target.Llm.Temperature = update.Llm.Temperature;
-        target.Llm.NumCtx = update.Llm.NumCtx;
-        target.Llm.Think = update.Llm.Think;
-        target.Llm.MockDir = update.Llm.MockDir.Trim();
-        target.Llm.MockDelayMs = update.Llm.MockDelayMs;
+        ApplyLlm(target.Llm, update.Llm);
         target.Csv.Delimiter = update.Csv.Delimiter;
         target.Csv.DecimalSeparator = update.Csv.DecimalSeparator;
         target.Csv.Encoding = update.Csv.Encoding;
@@ -99,8 +96,38 @@ public sealed class SettingsService(EffectiveSettings settings, LlmHealthCache h
         target.Server.Port = update.Port;
     }
 
+    /// <summary>Parts the caller did not send stay as they are.</summary>
+    internal static void ApplyLlm(LlmSettings target, LlmSettingsDto update)
+    {
+        target.Provider = update.Provider.Trim();
+        target.BaseUrl = update.BaseUrl.Trim();
+        target.Model = update.Model.Trim();
+        target.TimeoutSeconds = update.TimeoutSeconds;
+        target.Temperature = update.Temperature;
+        target.NumCtx = update.NumCtx;
+        target.Think = update.Think;
+        target.MockDir = update.MockDir.Trim();
+        target.MockDelayMs = update.MockDelayMs;
+        target.Fallback = update.Fallback?.Trim() ?? target.Fallback;
+        target.LocalProvider = target.Provider is LlmProviders.Ollama or LlmProviders.OpenAiCompatible ? target.Provider : update.LocalProvider ?? target.LocalProvider;
+        if (update.ClaudeCli is { } cli)
+        {
+            target.ClaudeCli.Path = (cli.Path ?? "").Trim().Trim('"');
+            target.ClaudeCli.Model = (cli.Model ?? "").Trim();
+            target.ClaudeCli.AllowExtraUsage = cli.AllowExtraUsage;
+        }
+        if (update.ClaudeApi is { } api)
+        {
+            target.ClaudeApi.Model = (api.Model ?? "").Trim();
+            target.ClaudeApi.MaxOutputTokens = api.MaxOutputTokens;
+            target.ClaudeApi.MonthlyBudgetUsd = api.MonthlyBudgetUsd;
+            if (api is { InputPrice: { } input, OutputPrice: { } output } && target.ClaudeApi.Model.Length > 0)
+                target.ClaudeApi.Prices = new(target.ClaudeApi.Prices) { [target.ClaudeApi.Model] = new ModelPrice { Input = input, Output = output } };
+        }
+    }
+
     /// <summary>Rewrites only the edited keys; everything else in the file (token, worker settings, unknown keys) stays.</summary>
-    private void WriteFile(SettingsUpdate update)
+    private void WriteFile(SettingsUpdate update, LlmSettings newLlm)
     {
         var path = settings.SettingsFile;
         var root = (File.Exists(path) ? JsonNode.Parse(File.ReadAllText(path), documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }) : null) as JsonObject
@@ -117,6 +144,10 @@ public sealed class SettingsService(EffectiveSettings settings, LlmHealthCache h
         llm["Think"] = update.Llm.Think;
         llm["MockDir"] = update.Llm.MockDir.Trim();
         llm["MockDelayMs"] = update.Llm.MockDelayMs;
+        llm["Fallback"] = newLlm.Fallback;
+        llm["LocalProvider"] = newLlm.LocalProvider;
+        llm["ClaudeCli"] = JsonSerializer.SerializeToNode(newLlm.ClaudeCli);
+        llm["ClaudeApi"] = JsonSerializer.SerializeToNode(newLlm.ClaudeApi);
         var csv = Section("Csv");
         csv["Delimiter"] = update.Csv.Delimiter;
         csv["DecimalSeparator"] = update.Csv.DecimalSeparator;

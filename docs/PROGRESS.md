@@ -430,3 +430,7 @@
 ## AI providers, step 5: claude_api (2026-12-23)
 - Provider, encrypted key store, cost log, monthly limit; 610 C# tests. No settings page for it yet.
 - Next: step 6, settings page for the providers.
+
+## AI providers, step 6: settings page (2026-12-23)
+- Provider choice, key entry, real connection test, status, substitute; 617 C# tests, 58 UI checks.
+- Connection test run once with the real Claude Code: 6.2 s, result as expected. Next: step 7, master data and matching.

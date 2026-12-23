@@ -27,14 +27,19 @@ public sealed record OllamaDeleteRequest(IReadOnlyList<string>? Models, string? 
 public sealed record SkillRequest(string? FileName, string? Content);
 public sealed record CreateRuleRequest(string? Id, string? Name, string? CopyFrom);
 public sealed record TestRequest(string? RuleId, string? Subject, string? From, string? Body, DateTimeOffset? ReceivedAt);
+public sealed record ClaudeKeyRequest(string? Key);
+
 public sealed record LlmTestRequest(string? Provider, string? BaseUrl, string? MockDir);
 
 public sealed record AdminJobListItem(string Id, string Status, string RuleId, string? Subject, string? Sender, string Source, int Attempts,
     int? RowCount, string? Error, DateTimeOffset CreatedAt, DateTimeOffset? FinishedAt, long? DurationMs, double? TokensPerSecond = null);
 
 /// <summary>JSON endpoints of the admin UI under /admin/api (cookie session + CSRF, see <see cref="AdminGuardMiddleware"/>).</summary>
-public static class AdminEndpoints
+public static partial class AdminEndpoints
 {
+    [System.Text.RegularExpressions.GeneratedRegex("^sk-ant-[A-Za-z0-9_-]{20,300}$")]
+    private static partial System.Text.RegularExpressions.Regex ClaudeKey();
+
     public static IEndpointRouteBuilder MapEfMailAgentAdmin(this IEndpointRouteBuilder app)
     {
         app.MapAdminStaticAssets();
@@ -124,6 +129,7 @@ public static class AdminEndpoints
                     error = llm.Error,
                     outage = worker.InOutage,
                     cloud = LlmProviders.IsCloud(settings.Settings.Llm.Provider),
+                    substitute = processor.Substitution() is { } sub ? new { provider = sub.Provider, reason = sub.Reason.Message, sub.Reason.Until } : null,
                     warning = (reloadable.Current as Llm.Claude.ClaudeCliClient)?.Cli.LastStatus?.Warning,
                     pause = processor.ActivePause() is { } p ? new { kind = p.Kind.ToString(), p.Message, p.Since, p.Until } : null,
                 },
@@ -142,6 +148,61 @@ public static class AdminEndpoints
         });
 
         // Guided Ollama setup: detect, install (Windows), download a model with progress, switch the settings to it.
+        api.MapGet("/llm/status", async (LlmHealthCache health, EffectiveSettings settings, JobQueue queue, JobProcessor processor, ReloadableLlmClient llm,
+            Security.ISecretStore secrets, CancellationToken cancellationToken) =>
+        {
+            var state = await health.GetAsync(cancellationToken);
+            var cli = (llm.Current as Llm.Claude.ClaudeCliClient ?? llm.Fallback as Llm.Claude.ClaudeCliClient)?.Cli.LastStatus;
+            var key = secrets.Read(Security.SecretNames.ClaudeApiKey);
+            return Results.Ok(new
+            {
+                provider = settings.Settings.Llm.Provider,
+                model = settings.Settings.Llm.ModelFor(null),
+                state.Reachable,
+                state.Error,
+                queueLength = queue.QueueLength(),
+                pause = processor.ActivePause() is { } p ? new { kind = p.Kind.ToString(), p.Message, p.Until } : null,
+                claudeCli = cli is null ? null : new { cli.Usable, cli.Version, cli.LoginExpiresAt, cli.Error, cli.Warning },
+                claudeApi = new { keyTail = key.Tail, keyStored = key.Value is not null, keyError = key.Error, spentUsd = processor.MonthlyCost().Spent, budgetUsd = settings.Settings.Llm.ClaudeApi.MonthlyBudgetUsd },
+            });
+        });
+
+        api.MapPost("/llm/test", async (LlmSettingsDto? unsaved, ProviderTestService test, CancellationToken cancellationToken) =>
+        {
+            var r = await test.RunAsync(unsaved, cancellationToken);
+            return Results.Ok(new { r.Ok, r.Provider, r.Model, r.Error, r.DurationMs, r.AsExpected, r.InputTokens, r.OutputTokens, r.CostUsd,
+                rows = r.Rows.Select(row => new { status = row.Status, reasons = row.ReviewReasons, values = row.Values }) });
+        });
+
+        // The key travels only in this direction; the UI gets back its last four characters.
+        api.MapPut("/llm/claude-key", (ClaudeKeyRequest request, Security.ISecretStore secrets, ReloadableLlmClient llm, LlmHealthCache health,
+            ProviderPauseStore pauses, JobQueue queue, ILoggerFactory loggers) =>
+        {
+            var key = request.Key?.Trim() ?? "";
+            if (!ClaudeKey().IsMatch(key))
+                return Results.Json(new ErrorResponse("Ez nem Claude API-kulcs. A kulcs „sk-ant-” kezdetű, és a Claude Console oldalán hozható létre."), statusCode: StatusCodes.Status422UnprocessableEntity);
+            secrets.Save(Security.SecretNames.ClaudeApiKey, key);
+            loggers.CreateLogger("EfMailAgent.Admin").LogInformation("Új Claude API-kulcs mentve.");
+            Changed(llm, health, pauses, queue);
+            return Results.Ok(new { keyTail = secrets.Read(Security.SecretNames.ClaudeApiKey).Tail });
+        });
+
+        api.MapDelete("/llm/claude-key", (Security.ISecretStore secrets, ReloadableLlmClient llm, LlmHealthCache health, ProviderPauseStore pauses, JobQueue queue, ILoggerFactory loggers) =>
+        {
+            secrets.Delete(Security.SecretNames.ClaudeApiKey);
+            loggers.CreateLogger("EfMailAgent.Admin").LogInformation("A Claude API-kulcs törölve.");
+            Changed(llm, health, pauses, queue);
+            return Results.Ok(new { deleted = true });
+        });
+
+        static void Changed(ReloadableLlmClient llm, LlmHealthCache health, ProviderPauseStore pauses, JobQueue queue)
+        {
+            llm.Reset();
+            health.Invalidate();
+            pauses.Clear(LlmProviders.ClaudeApi);
+            queue.Wake();
+        }
+
         api.MapPost("/llm/resume", (ProviderPauseStore pauses, JobQueue queue) =>
         {
             pauses.Clear();
@@ -317,9 +378,15 @@ public static class AdminEndpoints
         // ---- settings ----
         api.MapGet("/settings", (SettingsService service) => Results.Ok(service.Get()));
 
-        api.MapPut("/settings", (SettingsUpdate update, SettingsService service, ProviderPauseStore pauses, JobQueue queue) =>
+        api.MapPut("/settings", (SettingsUpdate update, SettingsService service, EffectiveSettings settings, ProviderPauseStore pauses, JobQueue queue, ILoggerFactory loggers) =>
         {
+            var (oldProvider, oldFallback) = (settings.Settings.Llm.Provider, settings.Settings.Llm.Fallback);
             var result = service.Save(update);
+            var llm = settings.Settings.Llm;
+            if (llm.Provider != oldProvider)
+                loggers.CreateLogger("EfMailAgent.Admin").LogWarning("AI-szolgáltató váltás a felületen: {Old} helyett {New}.", oldProvider, llm.Provider);
+            if (llm.Fallback != oldFallback)
+                loggers.CreateLogger("EfMailAgent.Admin").LogWarning("Tartalék AI-szolgáltató: {New} (eddig: {Old}).", llm.Fallback.Length > 0 ? llm.Fallback : "kikapcsolva", oldFallback.Length > 0 ? oldFallback : "kikapcsolva");
             if (result.Saved && result.AppliedNow.Count > 0)
             {
                 pauses.Clear(); // e.g. a new key or another provider: try again at once
@@ -336,7 +403,7 @@ public static class AdminEndpoints
             copy.Llm.MockDir = request.MockDir ?? copy.Llm.MockDir;
             if (!LlmProviders.All.Contains(copy.Llm.Provider))
                 return Results.BadRequest(new ErrorResponse($"Ismeretlen szolgáltató: {copy.Llm.Provider}"));
-            if (copy.Llm.Provider != LlmProviders.Mock && !Uri.TryCreate(copy.Llm.BaseUrl, UriKind.Absolute, out _))
+            if (copy.Llm.Provider is LlmProviders.Ollama or LlmProviders.OpenAiCompatible && !Uri.TryCreate(copy.Llm.BaseUrl, UriKind.Absolute, out _))
                 return Results.BadRequest(new ErrorResponse($"Érvénytelen URL: {copy.Llm.BaseUrl}"));
             var client = LlmClientFactory.Create(new EffectiveSettings(settings.DataDirectory, copy));
             var health = await client.CheckHealthAsync(cancellationToken);

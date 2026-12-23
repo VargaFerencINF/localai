@@ -35,6 +35,14 @@ public static class LlmProviders
     public static bool IsCloud(string provider) => provider is ClaudeCli or ClaudeApi;
 }
 
+public static class LlmFallbacks
+{
+    public const string Local = "local";
+    public const string ClaudeCli = "claude_cli";
+
+    public static readonly IReadOnlyList<string> All = ["", Local, ClaudeCli];
+}
+
 public sealed class LlmSettings
 {
     public string Provider { get; set; } = LlmProviders.Ollama;
@@ -60,8 +68,30 @@ public sealed class LlmSettings
     /// <summary>Settings of the claude_api provider. The key is not here: it is encrypted in the data folder.</summary>
     public ClaudeApiSettings ClaudeApi { get; set; } = new();
 
+    /// <summary>The kind of local server used last (ollama or openai_compatible), kept while a Claude provider is active.</summary>
+    public string LocalProvider { get; set; } = LlmProviders.Ollama;
+
+    /// <summary>
+    /// Substitute while the chosen provider cannot work: empty (default, off), "local" or "claude_cli". The paid API is not
+    /// possible here on purpose: the program must never start to use it on its own.
+    /// </summary>
+    public string Fallback { get; set; } = "";
+
+    /// <summary>Provider name of the substitute; null when it is off or the same as the active one.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? FallbackProvider
+    {
+        get
+        {
+            var provider = Fallback switch { LlmFallbacks.Local => LocalProvider, LlmFallbacks.ClaudeCli => LlmProviders.ClaudeCli, _ => null };
+            return provider == Provider ? null : provider;
+        }
+    }
+
     /// <summary>The model of the active provider. A rule's own llm.model names a local model, so it does not apply to Claude.</summary>
-    public string ModelFor(string? ruleModel) => Provider switch
+    public string ModelFor(string? ruleModel) => ModelFor(Provider, ruleModel);
+
+    public string ModelFor(string provider, string? ruleModel) => provider switch
     {
         LlmProviders.ClaudeCli => ClaudeCli.Model,
         LlmProviders.ClaudeApi => ClaudeApi.Model,

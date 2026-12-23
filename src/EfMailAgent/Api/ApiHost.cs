@@ -50,6 +50,8 @@ public static class ApiHost
         builder.Services.AddSingleton<Admin.RuleFileService>();
         builder.Services.AddSingleton<Admin.PromptPackageService>();
         builder.Services.AddSingleton<Admin.SettingsService>();
+        builder.Services.AddSingleton<Admin.ProviderTestService>();
+        builder.Services.AddSingleton(Security.SecretStore.Create(settings.DataDir));
         builder.Services.AddSingleton<Hosting.ISystemMetrics, Hosting.SystemMetrics>();
         builder.Services.AddSingleton<Hosting.PerformanceMonitor>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<Hosting.PerformanceMonitor>());

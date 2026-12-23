@@ -1,6 +1,6 @@
 # Terv: cserélhető AI-szolgáltató (claude_cli / claude_api / local)
 
-Állapot: **jóváhagyva** (2026-12-23), az 1–5. lépés kész · ág: `feature/ai-providers`
+Állapot: **jóváhagyva** (2026-12-23), az 1–6. lépés kész · ág: `feature/ai-providers`
 
 ## 1. A jelenlegi lánc
 
@@ -103,7 +103,7 @@ Minden lépés végén zöld tesztek és commit.
 3. **Promptcsomag – kész:** mentés, előnézet, betöltés, visszaállítás.
 4. **claude_cli – kész:** folyamatkezelés, belépésfigyelés, kerethiány, hamis `claude` folyamattal tesztelve.
 5. **claude_api – kész:** SDK, DPAPI-kulcs, költség és havi plafon, hamis API-válaszokkal tesztelve.
-6. **Beállítások felület:** választó, kapcsolatteszt, állapotjelző, tartalék (alapból ki), váltásnapló.
+6. **Beállítások felület – kész:** választó, kapcsolatteszt, állapotjelző, tartalék (alapból ki), váltásnapló.
 7. **Törzsadat és párosítás:** CSV a mintaadathoz; a Parquet olvasó akkor készül, ha megvan a valódi fájl.
 8. **Összehasonlító parancs és riport.**
 9. **`TELEPITES.md`, dokumentáció, Windows CI, kiadás.**

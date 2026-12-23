@@ -862,3 +862,12 @@ tools, no temperature (current Claude models refuse it; `rule.llm` does not appl
   before each call, so it can be exceeded by one letter at most. 0 = no limit.
 - Availability check: a free models request, hourly, every minute while something is wrong.
 Verified with scripted answers and one real request with a deliberately wrong key; not yet with a working key.
+
+### D-1214 Provider settings and substitute
+Beállítások › AI-szolgáltató: local model, Claude subscription, Claude API; each keeps its own settings, so switching back
+loses nothing (`Llm.LocalProvider` remembers the kind of local server). "Kapcsolat tesztelése" sends one built-in invented
+letter with the unsaved settings; its cost is logged, the monthly limit is not applied to it because a person starts it.
+The key goes only from the browser to the store; the UI gets its last four characters.
+`Llm.Fallback` (off by default) accepts only `local` and `claude_cli`: the paid API cannot be a substitute. The substitute
+works while the chosen provider is paused or unreachable; every switch is logged. Pauses are stored per provider.
+Migration 4 was edited for this; it was never released.

@@ -5,7 +5,7 @@ using Microsoft.Extensions.Logging;
 namespace EfMailAgent.Llm.Claude;
 
 /// <summary>
-/// While claude_cli is the active provider: looks at the sign-in on start and every hour, warns before it ends, and lets the
+/// While claude_cli is the active provider or the substitute: looks at the sign-in on start and every hour, warns before it ends, and lets the
 /// queue go on by itself once somebody has signed in again.
 /// </summary>
 public sealed class ClaudeAuthMonitor(ReloadableLlmClient llm, ProviderPauseStore pauses, JobQueue queue, TimeProvider time, ILogger<ClaudeAuthMonitor> logger)
@@ -45,7 +45,7 @@ public sealed class ClaudeAuthMonitor(ReloadableLlmClient llm, ProviderPauseStor
     /// <summary>One round; the status itself is cached for an hour (a minute while it is bad).</summary>
     public async Task CheckAsync(CancellationToken cancellationToken)
     {
-        if (llm.Current is not ClaudeCliClient client)
+        if ((llm.Current as ClaudeCliClient ?? llm.Fallback as ClaudeCliClient) is not { } client)
             return;
         var pause = pauses.Active(client.Provider, time.GetUtcNow());
         var waiting = pause?.Kind == LlmErrorKind.AuthRequired;
@@ -65,7 +65,7 @@ public sealed class ClaudeAuthMonitor(ReloadableLlmClient llm, ProviderPauseStor
         var signIn = (Missing: status.SignInNeeded, Ends: status.LoginExpiresAt);
         if (waiting && status.Usable && _lastSignIn is { } last && last != signIn)
         {
-            pauses.Clear();
+            pauses.Clear(client.Provider);
             queue.Wake();
             logger.LogInformation("A Claude-belépés megújult, a feldolgozás folytatódik.");
         }

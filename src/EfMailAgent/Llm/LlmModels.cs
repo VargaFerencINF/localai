@@ -18,6 +18,9 @@ public sealed record LlmRequest
     public required JsonObject Schema { get; init; }
     public required string SchemaName { get; init; }
     public string Model { get; init; } = "";
+
+    /// <summary>The model named in the rule, if any (for choosing the model of a substitute provider).</summary>
+    public string? RuleModel { get; init; }
     public double Temperature { get; init; }
     public int NumCtx { get; init; }
     public bool Think { get; init; }
@@ -33,10 +36,10 @@ public sealed record LlmRequest
 }
 
 public sealed record LlmResponse(string Content, TimeSpan Duration, string? Model = null, int? PromptTokens = null, int? CompletionTokens = null,
-    double? TokensPerSecond = null, int? CachedTokens = null, decimal? CostUsd = null);
+    double? TokensPerSecond = null, int? CachedTokens = null, decimal? CostUsd = null, string? Provider = null);
 
 /// <summary>Token counts and generation speed of the LLM call(s) of one job (Teljesítmény page, job details).</summary>
-public sealed record LlmUsage(int? PromptTokens, int? OutputTokens, double? TokensPerSecond, string? Model, decimal? CostUsd = null)
+public sealed record LlmUsage(int? PromptTokens, int? OutputTokens, double? TokensPerSecond, string? Model, decimal? CostUsd = null, string? Provider = null)
 {
     /// <summary>Sums the calls; the speed is weighted by the output tokens of each call.</summary>
     public static LlmUsage? From(params LlmResponse?[] responses)
@@ -50,7 +53,8 @@ public sealed record LlmUsage(int? PromptTokens, int? OutputTokens, double? Toke
             : timed.Sum(c => (double)c.CompletionTokens!.Value) / timed.Sum(c => c.CompletionTokens!.Value / c.TokensPerSecond!.Value);
         return new LlmUsage(Sum(c => c.PromptTokens), Sum(c => c.CompletionTokens), speed is null ? null : Math.Round(speed.Value, 1),
             calls.Select(c => c.Model).LastOrDefault(m => m is not null),
-            calls.Any(c => c.CostUsd is not null) ? calls.Sum(c => c.CostUsd ?? 0) : null);
+            calls.Any(c => c.CostUsd is not null) ? calls.Sum(c => c.CostUsd ?? 0) : null,
+            calls.Select(c => c.Provider).LastOrDefault(p => p is not null));
     }
 }
 
@@ -99,6 +103,9 @@ public enum LlmErrorKind
 public sealed class LlmTransportException(LlmErrorKind kind, string message, Exception? inner = null) : Exception(message, inner)
 {
     public LlmErrorKind Kind { get; } = kind;
+
+    /// <summary>The provider that failed.</summary>
+    public string? Provider { get; set; }
 
     /// <summary>When the provider accepts calls again (usage limit), if known.</summary>
     public DateTimeOffset? ResumeAt { get; init; }

@@ -23,6 +23,10 @@ public static class SettingsValidator
             errors.Add($"Llm.Temperature érvénytelen: {s.Llm.Temperature} (0 és 2 közötti szám kell).");
         if (s.Llm.Provider == LlmProviders.ClaudeCli && string.IsNullOrWhiteSpace(s.Llm.ClaudeCli.Model))
             errors.Add("Llm.ClaudeCli.Model megadása kötelező a 'claude_cli' szolgáltatónál.");
+        if (!LlmFallbacks.All.Contains(s.Llm.Fallback))
+            errors.Add($"Llm.Fallback ismeretlen: '{s.Llm.Fallback}' (megengedett: üres, {LlmFallbacks.Local}, {LlmFallbacks.ClaudeCli}).");
+        if (s.Llm.LocalProvider is not (LlmProviders.Ollama or LlmProviders.OpenAiCompatible))
+            errors.Add($"Llm.LocalProvider ismeretlen: '{s.Llm.LocalProvider}'.");
         var api = s.Llm.ClaudeApi;
         if (s.Llm.Provider == LlmProviders.ClaudeApi && string.IsNullOrWhiteSpace(api.Model))
             errors.Add("Llm.ClaudeApi.Model megadása kötelező a 'claude_api' szolgáltatónál.");
