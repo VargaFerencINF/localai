@@ -630,6 +630,17 @@ try {
     assert(await page.isChecked('input[name="llm-mode"][value="local"]'), 'mentés nélkül is átváltott');
   });
 
+  await check('cikktörzs: a hibás fájlt nem fogadja el, a jó fájl darabszáma látszik', async () => {
+    const pick = async (name, buffer) => page.locator('#master-section input[type=file]').first().setInputFiles({ name, mimeType: 'text/csv', buffer });
+    await page.waitForSelector('#master-section button');
+    await pick('rossz.csv', Buffer.from('a;b\n1;2\n'));
+    await until(async () => (await page.textContent('#master-section')).includes('nincs kód és megnevezés'), 'nincs hibaüzenet');
+    await pick('cikkek.csv', readFileSync('samples/generated/torzs/cikkek.csv'));
+    await until(async () => (await page.textContent('#master-section')).includes('152 cikk'), 'a darabszám nem látszik');
+    await page.locator('#master-section').scrollIntoViewIfNeeded();
+    await shot(page, '16-torzs');
+  });
+
   await section('9. Beállítások: Thunderbird bővítmény és AI telepítő (Ollama)');
   await check('Thunderbird bővítmény: állapot és egy gombos telepítés, érthető eredménnyel', async () => {
     await go(page, '#/beallitasok');

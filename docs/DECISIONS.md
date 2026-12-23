@@ -871,3 +871,15 @@ The key goes only from the browser to the store; the UI gets its last four chara
 `Llm.Fallback` (off by default) accepts only `local` and `claude_cli`: the paid API cannot be a substitute. The substitute
 works while the chosen provider is paused or unreachable; every switch is logged. Pauses are stored per provider.
 Migration 4 was edited for this; it was never released.
+
+### D-1215 Master data and matching
+`<data dir>/torzs/cikkek.csv` and `partnerek.csv` (UTF-8 or Windows-1250, header names decide the columns). Matching is
+done by the program after the model's answer; the lists are never sent to the model, so they cost no tokens and stay on
+the server in every mode. Parquet will be another reader of the same store once the real file is known.
+A wrong code is worse than an empty one, therefore:
+- a measure, size or number in the letter that the item does not have excludes the item;
+- a code is filled in only for one clear winner that covers every word of the description (an unknown brand is not clear);
+- "nélküli" in an item name must also be in the letter;
+- a code in the letter must exist and must not contradict the description; a partner name must not contradict the sender's address.
+Otherwise the code stays empty, `jeloltek` lists up to five items and `ellenorzes_oka` says why. Without the files nothing changes.
+The match runs in the test console too. Search is linear over all names: about 3 ms for 20,000 items.

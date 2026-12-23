@@ -329,6 +329,29 @@ public static partial class AdminEndpoints
 
         api.MapPost("/prompt-package/backups/{name}/restore", (string name, PromptPackageService packages) => Results.Ok(packages.Restore(name)));
 
+        // ---- item and partner list ----
+        api.MapGet("/master-data", (JobProcessor processor) =>
+        {
+            var store = processor.Matcher.Store;
+            var (items, partners) = (store.Items, store.Partners);
+            return Results.Ok(new
+            {
+                folder = store.Folder,
+                items = new { file = MasterData.MasterDataStore.ItemsFile, items.Exists, count = items.Rows.Count, items.Error, items.ChangedAt },
+                partners = new { file = MasterData.MasterDataStore.PartnersFile, partners.Exists, count = partners.Rows.Count, partners.Error, partners.ChangedAt },
+            });
+        });
+
+        api.MapPost("/master-data/{file}", async (string file, HttpContext http, JobProcessor processor, ILoggerFactory loggers, CancellationToken cancellationToken) =>
+        {
+            using var buffer = new MemoryStream();
+            await http.Request.Body.CopyToAsync(buffer, cancellationToken);
+            if (processor.Matcher.Store.Replace(file, buffer.ToArray()) is { } error)
+                return Results.Json(new ErrorResponse(error), statusCode: StatusCodes.Status422UnprocessableEntity);
+            loggers.CreateLogger("EfMailAgent.Admin").LogInformation("Új törzsfájl betöltve: {File}", file);
+            return Results.Ok(new { saved = true });
+        });
+
         // ---- test console ----
         api.MapGet("/samples", () => Results.Ok(SampleEmails.Load()));
 

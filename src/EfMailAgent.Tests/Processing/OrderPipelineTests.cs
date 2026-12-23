@@ -117,6 +117,24 @@ public class OrderPipelineTests
     }
 
     [Fact]
+    public async Task Master_data_fills_the_codes_in_the_csv()
+    {
+        var answer = Answer(Item().Replace("\"bot\"", "\"feeder horog 12-es\"").Replace("\"AB-1\"", "null") + "," + Item().Replace("\"bot\"", "\"horog 12-es\"").Replace("\"AB-1\"", "null"),
+            """{"nev": "Három Kárász Horgászbolt", "azonosito_a_levelbol": null, "bizonytalan": false}""");
+        using var harness = Harness(new ScriptedLlm(Reply(answer)));
+        SettingsBootstrapper.CopyDirectory(Path.Combine(TestPaths.SamplesRoot, "generated", "torzs"), Path.Combine(harness.Settings.DataDirectory.Path, "torzs"));
+        harness.Enqueue();
+
+        var (_, job) = await harness.ProcessNextAsync();
+
+        Assert.Equal(JobStatus.NeedsReview, job.Status);
+        var lines = File.ReadAllLines(job.OutputFile!);
+        Assert.Contains(";ok;Három Kárász Horgászbolt;P-001;feeder horog 12-es;HF-12;10;", lines[1]);
+        Assert.Contains(";ellenorzendo;Három Kárász Horgászbolt;P-001;horog 12-es;;10;", lines[2]);
+        Assert.Contains("HF-12 (Nádas feeder horog 12-es méret) | HS-12", lines[2]);
+    }
+
+    [Fact]
     public void Unknown_partner_marks_every_row_and_unread_lines_become_rows()
     {
         var outcome = Validate(Answer(Item() + "," + Item(), """{"nev": null, "azonosito_a_levelbol": null, "bizonytalan": true}""", """["az a múltkori izé is"]"""));

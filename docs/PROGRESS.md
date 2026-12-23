@@ -434,3 +434,9 @@
 ## AI providers, step 6: settings page (2026-12-23)
 - Provider choice, key entry, real connection test, status, substitute; 617 C# tests, 58 UI checks.
 - Connection test run once with the real Claude Code: 6.2 s, result as expected. Next: step 7, master data and matching.
+
+## AI providers, step 7: master data and matching (2026-12-23)
+- Item and partner list (CSV, loaded on the settings page), codes filled in after the model's answer.
+- 40 invented letters, 130 items, with the expected reading as input: every code as expected, no wrong one. The matcher was tuned on these letters, so this is not an independent measurement.
+- 4 letters with the real Claude (subscription): 11 of 12 codes right, 1 left for review ("átmérő", fixed afterwards), none wrong.
+- Next: step 8, comparison command and report. Parquet when the real file arrives.

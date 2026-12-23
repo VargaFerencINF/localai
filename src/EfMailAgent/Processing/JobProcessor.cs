@@ -52,6 +52,9 @@ public sealed class JobProcessor(
 {
     private static readonly JsonSerializerOptions RowsJson = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
+    /// <summary>Item and partner list; without the files the codes simply stay empty.</summary>
+    public MasterData.OrderMatcher Matcher { get; } = new(new MasterData.MasterDataStore(Path.Combine(settings.DataDirectory.Path, "torzs")));
+
     private static readonly TimeSpan UnknownUsageLimitPause = TimeSpan.FromMinutes(15);
 
     private readonly TimeProvider _time = timeProvider ?? TimeProvider.System;
@@ -194,7 +197,7 @@ public sealed class JobProcessor(
         var schema = RuleSchemaBuilder.Build(rule);
         var request = CreateRequest(rule, prompt.Messages, schema, input, job);
         var first = await CallAsync(request, cancellationToken);
-        var firstValidation = ResponseValidator.Validate(rule.Output, schema, first.Content);
+        var firstValidation = Matched(ResponseValidator.Validate(rule.Output, schema, first.Content));
         if (firstValidation.IsValid)
             return new ExtractionResult(prompt, first.Content, null, firstValidation, null, stopwatch.Elapsed, LlmUsage.From(first));
 
@@ -207,8 +210,12 @@ public sealed class JobProcessor(
             new(LlmRoles.User, BuildRepairMessage(firstValidation.Errors)),
         };
         var repair = await CallAsync(request with { Messages = repairMessages }, cancellationToken);
-        var repairValidation = ResponseValidator.Validate(rule.Output, schema, repair.Content);
+        var repairValidation = Matched(ResponseValidator.Validate(rule.Output, schema, repair.Content));
         return new ExtractionResult(prompt, first.Content, repair.Content, firstValidation, repairValidation, stopwatch.Elapsed, LlmUsage.From(first, repair));
+
+        ValidationOutcome Matched(ValidationOutcome outcome) => outcome.IsValid && rule.Output.Kind == OutputKind.Order
+            ? outcome with { Rows = Matcher.Apply(outcome.Rows, input.Sender, prompt.OriginalSender) }
+            : outcome;
     }
 
     /// <summary>Calls the chosen provider; if it cannot work and a substitute is switched on, calls that instead.</summary>

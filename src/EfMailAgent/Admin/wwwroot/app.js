@@ -915,6 +915,7 @@ async function renderSettings(container) {
 
   const ollamaCard = el('section', { class: 'card', id: 'ollama-wizard' });
   const addonCard = el('section', { class: 'card', id: 'addon-section' });
+  const masterCard = el('section', { class: 'card', id: 'master-section' });
   container.append(
     el('div', { class: 'page-header' }, el('div', {}, el('h1', { text: 'Beállítások' }), el('p', { class: 'muted', text: `Fájl: ${s.settingsFile}` }))),
     el('div', { class: 'stack' },
@@ -926,6 +927,7 @@ async function renderSettings(container) {
           el('span', { class: 'muted small', text: 'Egy beépített próbalevelet küld el, a mentetlen beállításokkal is.' })),
         llmStatus),
       ollamaCard,
+      masterCard,
       el('section', { class: 'card', id: 'output-section' }, el('h2', { text: 'Kimenet: hova kerülnek a CSV fájlok' }),
         field('Kimeneti mappa', output, 'teljes út, pl. D:\\CSV vagy \\\\szerver\\megosztas\\csv; a mentés ellenőrzi, hogy írható-e'),
         el('p', { class: 'muted small', text: `Jelenleg: ${s.outputFolderResolved}` }),
@@ -951,6 +953,36 @@ async function renderSettings(container) {
   drawStatus().catch((error) => statusBox.append(...meta('Állapot', error.message)));
   drawOllamaWizard(ollamaCard);
   drawAddonCard(addonCard);
+  drawMasterCard(masterCard).catch((error) => masterCard.append(messageList([error.message])));
+}
+
+// ---------- Beállítások: cikktörzs és partnertörzs ----------
+
+async function drawMasterCard(card) {
+  const data = await api('GET', '/master-data');
+  const message = el('div');
+  const line = (title, list, header, unit) => {
+    const file = el('input', { type: 'file', accept: '.csv,text/csv', hidden: true, id: `file-${list.file}`, onchange: async () => {
+      const [picked] = file.files;
+      file.value = '';
+      if (!picked) return;
+      message.textContent = '';
+      try {
+        await api('POST', `/master-data/${list.file}`, picked);
+        toast(`${title} betöltve.`, 'ok');
+        await drawMasterCard(card);
+      } catch (error) { message.append(messageList([`${picked.name}: ${error.message}`])); }
+    } });
+    return el('div', { class: 'row' },
+      el('div', { class: 'grow' }, el('strong', { text: title }),
+        el('div', { class: list.error ? 'small error-text' : 'small muted', text: list.error ?? (list.exists ? `${list.count.toLocaleString('hu-HU')} ${unit}, frissítve: ${formatDate(list.changedAt)}` : `Nincs betöltve. Az első sor: ${header}`) })),
+      file, el('button', { type: 'button', onclick: () => file.click() }, list.exists ? 'Csere fájlból' : 'Betöltés fájlból'));
+  };
+  card.textContent = '';
+  card.append(el('h2', { text: 'Cikktörzs és partnertörzs' }),
+    el('p', { class: 'muted', text: 'Ezekből keresi ki a program a cikkszámot és a partnerkódot. Csak az egyértelmű találatot tölti ki, a többi tétel ellenőrzendő lesz, a lehetséges cikkekkel. A törzs nem kerül az AI-hoz.' }),
+    el('div', { class: 'stack' }, line('Cikktörzs', data.items, 'cikkszam;megnevezes;egyseg', 'cikk'), line('Partnertörzs', data.partners, 'partnerkod;nev;email', 'partner')),
+    message, el('p', { class: 'muted small', text: `CSV fájl, Excelből is menthető. A mappa: ${data.folder}. Az itt kicserélt fájlt is azonnal használja.` }));
 }
 
 // ---------- Beállítások: Ollama varázsló ----------

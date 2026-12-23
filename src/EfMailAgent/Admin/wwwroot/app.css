@@ -274,3 +274,4 @@ dialog.style-dialog h2 { margin: 0; }
 .provider-panel { margin-bottom: 20px; }
 #llm-status dd { overflow-wrap: anywhere; }
 .row.bottom { align-items: flex-end; margin-bottom: 10px; }
+.grow { flex: 1; min-width: 200px; }
