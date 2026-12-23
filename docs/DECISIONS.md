@@ -848,3 +848,17 @@ queue paused by a refused call goes on by itself only when the sign-in changed. 
 ### D-1212 First real run of the new prompt
 2026-12-23, Linux sandbox, `claude_cli` with `claude-haiku-5-5`, three generated letters (22, 37, 40): 7-9 s each, every
 item, quantity and unit as expected. The full comparison is step 8. Not run on Windows with the real program yet.
+
+### D-1213 `claude_api` provider
+Official C# SDK (`Anthropic` 13.25.0), one non-streaming request per letter, structured output with the order schema, no
+tools, no temperature (current Claude models refuse it; `rule.llm` does not apply). This SDK sends the key as
+`Authorization: Bearer`. Key and address are set explicitly, so machine variables have no effect.
+- Retries: the SDK repeats 429 / 5xx / network errors twice (`QuickRetries`, honours retry-after), then the queue's backoff
+  applies with retry-after as the minimum. Wrong key, no credit and the cost limit pause the queue instead.
+- Key: DPAPI file for the Windows user that runs the program (`data/titkok`); if that user changes, the key must be entered
+  again. On other systems (development) it is an unencrypted file with mode 0600.
+- Cost: estimated from `Llm.ClaudeApi.Prices` (USD per million tokens, prices of 2026-12; the higher Haiku price above 100k
+  input tokens is not modelled, letters are far below). Refused and cut-off answers count too. `MonthlyBudgetUsd` is checked
+  before each call, so it can be exceeded by one letter at most. 0 = no limit.
+- Availability check: a free models request, hourly, every minute while something is wrong.
+Verified with scripted answers and one real request with a deliberately wrong key; not yet with a working key.

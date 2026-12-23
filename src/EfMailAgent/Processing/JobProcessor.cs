@@ -156,6 +156,9 @@ public sealed class JobProcessor(
             "Feldolgozás kész: {JobId}, szabály {RuleId}, állapot {Status}, {RowCount} sor, {DurationMs} ms, javító hívás: {Repaired}, fájl: {OutputFile}",
             job.Id, rule.Id, status, rows.Count, stopwatch.ElapsedMilliseconds, extraction.RepairResponse is not null ? "igen" : "nem",
             written?.FilePath ?? "-");
+        if (extraction.Usage?.CostUsd is { } cost)
+            _logger.LogInformation("Költség: {JobId}, {InputTokens} + {OutputTokens} token, becsülve {CostUsd:0.0000} USD", job.Id,
+                extraction.Usage.PromptTokens, extraction.Usage.OutputTokens, cost);
         return new ProcessResult(AttemptResult.Completed, status, note);
     }
 
@@ -195,6 +198,7 @@ public sealed class JobProcessor(
     /// <summary>One provider call; tokens, cost, duration and the kind of a failure are logged (never the content).</summary>
     private async Task<LlmResponse> CallAsync(LlmRequest request, CancellationToken cancellationToken)
     {
+        CheckBudget();
         var stopwatch = Stopwatch.StartNew();
         try
         {
@@ -205,10 +209,32 @@ public sealed class JobProcessor(
         }
         catch (LlmTransportException ex)
         {
-            _calls.Add(new LlmCall(request.JobId, llm.Provider, request.Model, null, null, null, null, stopwatch.ElapsedMilliseconds,
+            _calls.Add(new LlmCall(request.JobId, llm.Provider, request.Model, ex.Billed?.PromptTokens, ex.Billed?.CachedTokens,
+                ex.Billed?.CompletionTokens, ex.Billed?.CostUsd, stopwatch.ElapsedMilliseconds,
                 ex.Kind.ToString(), _time.GetUtcNow()));
             throw;
         }
+    }
+
+    /// <summary>Estimated cost of the paid API since the first day of the month, in the configured time zone.</summary>
+    public (decimal Spent, DateTimeOffset NextMonth) MonthlyCost()
+    {
+        var local = TimeZoneInfo.ConvertTime(_time.GetUtcNow(), timeZone);
+        var first = new DateTime(local.Year, local.Month, 1);
+        DateTimeOffset At(DateTime day) => new(day, timeZone.GetUtcOffset(day));
+        return (_calls.CostBetween(LlmProviders.ClaudeApi, At(first), At(first.AddMonths(1))), At(first.AddMonths(1)));
+    }
+
+    /// <summary>The limit is checked before every call, so it can be exceeded by the cost of one letter at most.</summary>
+    private void CheckBudget()
+    {
+        var budget = settings.Settings.Llm.ClaudeApi.MonthlyBudgetUsd;
+        if (llm.Provider != LlmProviders.ClaudeApi || budget <= 0)
+            return;
+        var (spent, nextMonth) = MonthlyCost();
+        if (spent >= budget)
+            throw new LlmTransportException(LlmErrorKind.BudgetReached,
+                string.Create(System.Globalization.CultureInfo.GetCultureInfo("hu-HU"), $"Elérted a havi költségplafont ({spent:0.00} / {budget:0.00} USD).")) { ResumeAt = nextMonth };
     }
 
     public static string BuildRepairMessage(IReadOnlyList<string> errors) =>

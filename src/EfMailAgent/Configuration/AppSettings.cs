@@ -26,12 +26,13 @@ public static class LlmProviders
     public const string Ollama = "ollama";
     public const string OpenAiCompatible = "openai_compatible";
     public const string ClaudeCli = "claude_cli";
+    public const string ClaudeApi = "claude_api";
     public const string Mock = "mock";
 
-    public static readonly IReadOnlyList<string> All = [Ollama, OpenAiCompatible, ClaudeCli, Mock];
+    public static readonly IReadOnlyList<string> All = [Ollama, OpenAiCompatible, ClaudeCli, ClaudeApi, Mock];
 
     /// <summary>Providers that send the letters out of this machine.</summary>
-    public static bool IsCloud(string provider) => provider is ClaudeCli;
+    public static bool IsCloud(string provider) => provider is ClaudeCli or ClaudeApi;
 }
 
 public sealed class LlmSettings
@@ -56,12 +57,50 @@ public sealed class LlmSettings
     /// <summary>Settings of the claude_cli provider (installed Claude Code, subscription sign-in).</summary>
     public ClaudeCliSettings ClaudeCli { get; set; } = new();
 
+    /// <summary>Settings of the claude_api provider. The key is not here: it is encrypted in the data folder.</summary>
+    public ClaudeApiSettings ClaudeApi { get; set; } = new();
+
     /// <summary>The model of the active provider. A rule's own llm.model names a local model, so it does not apply to Claude.</summary>
     public string ModelFor(string? ruleModel) => Provider switch
     {
         LlmProviders.ClaudeCli => ClaudeCli.Model,
+        LlmProviders.ClaudeApi => ClaudeApi.Model,
         _ => ruleModel ?? Model,
     };
+}
+
+public sealed class ClaudeApiSettings
+{
+    public string Model { get; set; } = "claude-haiku-5-5";
+
+    /// <summary>Upper limit of one answer, thinking included. Only what is used is billed.</summary>
+    public int MaxOutputTokens { get; set; } = 32000;
+
+    /// <summary>Retries inside one attempt (429, 5xx, network), by the SDK; after that the queue's own backoff applies.</summary>
+    public int QuickRetries { get; set; } = 2;
+
+    /// <summary>Processing stops for the rest of the month when the estimated cost reaches this. 0: no limit.</summary>
+    public decimal MonthlyBudgetUsd { get; set; }
+
+    /// <summary>USD per million tokens, for the cost estimate. Prices of 2026-12; check them on the Claude pricing page.</summary>
+    public Dictionary<string, ModelPrice> Prices { get; set; } = new()
+    {
+        ["claude-haiku-5-5"] = new() { Input = 0.10m, Output = 0.50m },
+        ["claude-sonnet-5-6"] = new() { Input = 2m, Output = 10m },
+        ["claude-opus-5-6"] = new() { Input = 4m, Output = 20m },
+    };
+
+    public ModelPrice? PriceOf(string model) => Prices.GetValueOrDefault(model);
+}
+
+public sealed class ModelPrice
+{
+    public decimal Input { get; set; }
+    public decimal Output { get; set; }
+
+    /// <summary>Cache writes cost 1.25 times, reads a tenth of the input price.</summary>
+    public decimal Cost(long input, long cacheWrite, long cacheRead, long output) =>
+        (Input * (input + 1.25m * cacheWrite + 0.1m * cacheRead) + Output * output) / 1_000_000m;
 }
 
 public sealed class ClaudeCliSettings

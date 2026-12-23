@@ -426,3 +426,7 @@
 ## AI providers, step 4: claude_cli (2026-12-23)
 - Provider, sign-in monitor, typed errors, stand-in program; 589 C# tests. Selectable only in appsettings.json until step 6.
 - Next: step 5, `claude_api`.
+
+## AI providers, step 5: claude_api (2026-12-23)
+- Provider, encrypted key store, cost log, monthly limit; 610 C# tests. No settings page for it yet.
+- Next: step 6, settings page for the providers.

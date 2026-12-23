@@ -103,6 +103,9 @@ public sealed class LlmTransportException(LlmErrorKind kind, string message, Exc
     /// <summary>When the provider accepts calls again (usage limit), if known.</summary>
     public DateTimeOffset? ResumeAt { get; init; }
 
+    /// <summary>Set when the failed call was billed: its tokens and cost still count.</summary>
+    public LlmResponse? Billed { get; init; }
+
     /// <summary>Minimum wait asked for by the provider (HTTP retry-after).</summary>
     public TimeSpan? RetryAfter { get; init; }
 

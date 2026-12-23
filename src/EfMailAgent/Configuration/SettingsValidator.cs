@@ -23,6 +23,19 @@ public static class SettingsValidator
             errors.Add($"Llm.Temperature érvénytelen: {s.Llm.Temperature} (0 és 2 közötti szám kell).");
         if (s.Llm.Provider == LlmProviders.ClaudeCli && string.IsNullOrWhiteSpace(s.Llm.ClaudeCli.Model))
             errors.Add("Llm.ClaudeCli.Model megadása kötelező a 'claude_cli' szolgáltatónál.");
+        var api = s.Llm.ClaudeApi;
+        if (s.Llm.Provider == LlmProviders.ClaudeApi && string.IsNullOrWhiteSpace(api.Model))
+            errors.Add("Llm.ClaudeApi.Model megadása kötelező a 'claude_api' szolgáltatónál.");
+        if (api.MaxOutputTokens is < 1000 or > 128000)
+            errors.Add($"Llm.ClaudeApi.MaxOutputTokens érvénytelen: {api.MaxOutputTokens} (1000 és 128000 közötti szám kell).");
+        if (api.QuickRetries is < 0 or > 10)
+            errors.Add($"Llm.ClaudeApi.QuickRetries érvénytelen: {api.QuickRetries} (0 és 10 közötti szám kell).");
+        if (api.MonthlyBudgetUsd < 0)
+            errors.Add("Llm.ClaudeApi.MonthlyBudgetUsd nem lehet negatív.");
+        if (api.Prices.Any(p => p.Value is null || p.Value.Input < 0 || p.Value.Output < 0))
+            errors.Add("Llm.ClaudeApi.Prices: az egységár nem lehet üres vagy negatív.");
+        else if (s.Llm.Provider == LlmProviders.ClaudeApi && api.MonthlyBudgetUsd > 0 && api.PriceOf(api.Model) is null)
+            errors.Add($"A havi költségplafonhoz egységár kell ehhez a modellhez: '{api.Model}' (Llm.ClaudeApi.Prices).");
         if (s.Llm.NumCtx < 0)
             errors.Add($"Llm.NumCtx nem lehet negatív: {s.Llm.NumCtx}.");
         if (s.Llm.Provider == LlmProviders.Mock && string.IsNullOrWhiteSpace(s.Llm.MockDir))

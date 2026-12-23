@@ -211,3 +211,8 @@ Valódi Thunderbirddel, valódi helyi modellel, a v1.0.0 telepítővel.
 - [ ] Natív Claude Code telepítve, `claude auth login` a programot futtató Windows-felhasználóval; egy levél lefut.
 - [ ] `claude auth logout` után a sor megáll érthető üzenettel, újbóli belépés után magától folytatja.
 - [ ] LocalSystem alatt futó szolgáltatásnál érthető hibaüzenet jelenik meg.
+
+## Következő kiadás: Claude API mód (claude_api)
+
+- [ ] Valódi API-kulccsal egy levél lefut, a költség megjelenik, és nagyságrendileg egyezik a Claude Console adatával.
+- [ ] Hibás kulccsal a sor megáll érthető üzenettel; jó kulcs mentése után folytatja.

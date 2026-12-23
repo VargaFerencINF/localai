@@ -9,7 +9,7 @@ namespace EfMailAgent.Llm;
 public sealed class ReloadableLlmClient(EffectiveSettings settings) : ILlmClient
 {
     private readonly object _lock = new();
-    private (string Provider, string BaseUrl, string MockDir, int MockDelayMs, string CliPath) _key;
+    private (string Provider, string BaseUrl, string MockDir, int MockDelayMs, string CliPath, string ClaudeModels) _key;
     private ILlmClient? _current;
 
     public string Provider => Current.Provider;
@@ -19,7 +19,7 @@ public sealed class ReloadableLlmClient(EffectiveSettings settings) : ILlmClient
         get
         {
             var llm = settings.Settings.Llm;
-            var key = (llm.Provider, llm.BaseUrl, llm.MockDir, llm.MockDelayMs, llm.ClaudeCli.Path);
+            var key = (llm.Provider, llm.BaseUrl, llm.MockDir, llm.MockDelayMs, llm.ClaudeCli.Path, $"{llm.ClaudeCli.Model}/{llm.ClaudeApi.Model}");
             lock (_lock)
             {
                 if (_current is null || key != _key)
@@ -30,6 +30,13 @@ public sealed class ReloadableLlmClient(EffectiveSettings settings) : ILlmClient
                 return _current;
             }
         }
+    }
+
+    /// <summary>Drops the client with everything it remembers (sign-in and key checks), e.g. after a new key was saved.</summary>
+    public void Reset()
+    {
+        lock (_lock)
+            _current = null;
     }
 
     public Task<LlmResponse> CompleteAsync(LlmRequest request, CancellationToken cancellationToken) =>
