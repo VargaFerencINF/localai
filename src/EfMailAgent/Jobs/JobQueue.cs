@@ -52,8 +52,10 @@ public sealed class JobQueue(JobDatabase database, TimeProvider? timeProvider = 
                 return (GetByMessageId(messageId)!, false);
         }
 
+        // Read first: the worker may finish the job right after the signal, and the caller is told how it was queued.
+        var job = Get(id)!;
         JobAvailable?.Invoke(this, EventArgs.Empty);
-        return (Get(id)!, true);
+        return (job, true);
     }
 
     public Job? Get(string id) => QuerySingle("SELECT * FROM jobs WHERE id = $p", id);

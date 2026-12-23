@@ -24,7 +24,10 @@ public class ComparisonTests
         {
             if (++Calls > failAfter)
                 throw new LlmTransportException(LlmErrorKind.UsageLimit, "elfogyott a keret");
-            var letter = _letters.Single(l => l.Mail.Subject == request.Subject && request.Messages[^1].Content.Contains(l.Mail.BodyText.Trim()[..Math.Min(40, l.Mail.BodyText.Trim().Length)]));
+            // Line ends differ between the file (CRLF on a Windows checkout) and the prompt.
+            static string Plain(string text) => string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+            var prompt = Plain(request.Messages[^1].Content);
+            var letter = _letters.Single(l => l.Mail.Subject == request.Subject && prompt.Contains(Plain(l.Mail.BodyText)[..40]));
             var answer = letter.Expected["elvart"]!.DeepClone();
             spoil?.Invoke(answer, letter.Name);
             return Task.FromResult(new LlmResponse(answer.ToJsonString(), TimeSpan.Zero, request.Model, 1000, 200, CostUsd: 0.001m));
