@@ -42,11 +42,12 @@ class ApiError extends Error {
 }
 
 async function api(method, path, body) {
+  const binary = body instanceof Blob;
   const response = await fetch(`/admin/api${path}`, {
     method,
     credentials: 'same-origin',
-    headers: { 'X-EfMailAgent-Admin': '1', ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
-    body: body !== undefined ? JSON.stringify(body) : undefined,
+    headers: { 'X-EfMailAgent-Admin': '1', ...(body !== undefined ? { 'Content-Type': binary ? 'application/zip' : 'application/json' } : {}) },
+    body: body === undefined ? undefined : binary ? body : JSON.stringify(body),
   });
   const text = await response.text();
   let json = null;
@@ -402,6 +403,7 @@ async function renderRules(container, args) {
     el('div', { class: 'page-header' },
       el('div', {}, el('h1', { text: 'Szabályok' }), el('p', { class: 'muted', text: 'A mentés azonnal érvényes (a szolgáltatás újratölti a szabályokat); minden mentés előtt .bak másolat készül.' })),
       el('button', { type: 'button', class: 'primary', onclick: () => newRuleDialog() }, 'Új szabály')),
+    promptPackageCard(() => dirty, async () => { dirty = false; currentFile = null; rules = await api('GET', '/rules'); if (!rules.some((r) => r.folder === selected)) selected = rules.find((r) => !r.isBase)?.folder ?? rules[0]?.folder; drawList(); await drawEditor(); }),
     el('div', { class: 'split' }, list, editor));
 
   function drawList() {
@@ -549,6 +551,82 @@ async function renderRules(container, args) {
 
   drawList();
   await drawEditor();
+}
+
+const PACKAGE_CHANGES = { uj: 'új', modosult: 'módosult', torolve: 'törlődik' };
+
+/** Saves, loads and restores the prompt package (everything the AI gets besides the letter). */
+function promptPackageCard(isDirty, onChanged) {
+  const result = el('div', { 'aria-live': 'polite' });
+  const file = el('input', { type: 'file', accept: '.zip', class: 'visually-hidden', id: 'package-file', 'aria-label': 'Promptcsomag kiválasztása', tabindex: -1, onchange: () => { if (file.files[0]) preview(file.files[0]); file.value = ''; } });
+
+  const guard = (fn) => async () => {
+    if (isDirty() && !window.confirm('A szerkesztőben nem mentett módosítás van, ez elveszne. Folytatod?')) return;
+    try { await fn(); } catch (error) { toast(error.message, 'error', 8000); }
+  };
+  const changeList = (changes) => changes.length
+    ? el('ul', {}, changes.map((c) => el('li', {}, `${PACKAGE_CHANGES[c.kind] ?? c.kind}: `, el('code', { text: c.path }))))
+    : el('p', { class: 'muted', text: 'A csomag megegyezik a jelenlegi állapottal.' });
+  const show = (...nodes) => { result.textContent = ''; add(result, ...nodes); };
+
+  async function download() {
+    const response = await fetch('/admin/api/prompt-package', { credentials: 'same-origin' });
+    if (!response.ok) throw new ApiError(response.status, null);
+    const url = URL.createObjectURL(await response.blob());
+    const name = /filename="?([^";]+)/.exec(response.headers.get('Content-Disposition') ?? '')?.[1] ?? 'efmailagent-prompt.zip';
+    const link = el('a', { href: url, download: name });
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    toast('Promptcsomag mentve.', 'ok');
+  }
+
+  async function preview(picked) {
+    try {
+      const check = await api('POST', '/prompt-package', picked);
+      show(el('h3', { text: check.valid ? `Betöltés előtt: ${picked.name}` : 'Ez a csomag nem tölthető be' }),
+        check.note && check.valid ? el('p', { text: check.note }) : null,
+        check.errors.length || check.warnings.length ? messageList(check.errors, check.warnings) : null,
+        check.valid ? changeList(check.changes) : null,
+        el('div', { class: 'row' },
+          check.valid && check.changes.length ? el('button', { type: 'button', class: 'primary', onclick: guard(async () => {
+            const done = await api('POST', '/prompt-package?apply=true', picked);
+            await finished(done, 'A promptcsomag betöltve, azonnal érvényes.');
+          }) }, 'Betöltés most') : null,
+          el('button', { type: 'button', onclick: () => show() }, 'Mégse')));
+    } catch (error) {
+      toast(error.message, 'error', 8000);
+    }
+  }
+
+  async function finished(done, message) {
+    if (!done.applied && done.errors.length) { show(messageList(done.errors, done.warnings)); return; }
+    show();
+    toast(done.applied ? message : 'Nem volt mit cserélni, az állapot megegyezik.', 'ok', 6000);
+    await onChanged();
+  }
+
+  async function backups() {
+    const list = await api('GET', '/prompt-package/backups');
+    show(el('h3', { text: 'Korábbi állapotok' }),
+      list.length ? el('p', { class: 'muted small', text: 'Minden betöltés és visszaállítás előtt automatikus mentés készül. A visszaállítás minden szabályt a mentett állapotra cserél.' }) : el('p', { class: 'muted', text: 'Még nincs mentés. Az első betöltés előtt készül automatikusan.' }),
+      list.length ? el('ul', { class: 'plain' }, list.map((b) => el('li', { class: 'row' }, el('span', { text: formatDate(b.createdAt) }),
+        el('button', { type: 'button', 'aria-label': `Visszaállítás: ${formatDate(b.createdAt)}`, onclick: guard(async () => {
+          if (!window.confirm(`Visszaállítod a ${formatDate(b.createdAt)} időpontban mentett promptot?`)) return;
+          await finished(await api('POST', `/prompt-package/backups/${encodeURIComponent(b.name)}/restore`), 'A korábbi prompt visszaállítva.');
+        }) }, 'Visszaállítás')))) : null,
+      el('button', { type: 'button', onclick: () => show() }, 'Bezárás'));
+  }
+
+  return el('div', { class: 'card', id: 'prompt-package' },
+    el('div', { class: 'row' },
+      el('div', {}, el('strong', { text: 'Promptcsomag' }), el('div', { class: 'small muted', text: 'Egy .zip fájl mindennel, amit a levél mellett az AI megkap: rendszerprompt, szabályok, skillek.' })),
+      el('span', { class: 'spacer' }),
+      el('button', { type: 'button', onclick: () => download().catch((e) => toast(e.message, 'error', 8000)) }, 'Mentés fájlba'),
+      el('button', { type: 'button', onclick: () => file.click() }, 'Betöltés fájlból'),
+      el('button', { type: 'button', onclick: () => backups().catch((e) => toast(e.message, 'error', 8000)) }, 'Korábbi állapotok')),
+    file, result);
 }
 
 // ---------- Tesztkonzol ----------

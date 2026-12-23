@@ -251,6 +251,21 @@ public static class AdminEndpoints
         api.MapPost("/rules", (CreateRuleRequest request, RuleFileService files) =>
             SaveResponse(files.Create(request.Id ?? "", request.Name ?? "", string.IsNullOrWhiteSpace(request.CopyFrom) ? null : request.CopyFrom)));
 
+        // ---- prompt package ----
+        api.MapGet("/prompt-package", (PromptPackageService packages, TimeProvider time) =>
+            Results.File(packages.Export(), "application/zip", $"efmailagent-prompt-{time.GetLocalNow():yyyy-MM-dd}.zip"));
+
+        api.MapPost("/prompt-package", async (HttpContext http, bool? apply, PromptPackageService packages, CancellationToken cancellationToken) =>
+        {
+            using var buffer = new MemoryStream();
+            await http.Request.Body.CopyToAsync(buffer, cancellationToken);
+            return Results.Ok(packages.Import(buffer.ToArray(), apply == true));
+        });
+
+        api.MapGet("/prompt-package/backups", (PromptPackageService packages) => Results.Ok(packages.Backups()));
+
+        api.MapPost("/prompt-package/backups/{name}/restore", (string name, PromptPackageService packages) => Results.Ok(packages.Restore(name)));
+
         // ---- test console ----
         api.MapGet("/samples", () => Results.Ok(SampleEmails.Load()));
 

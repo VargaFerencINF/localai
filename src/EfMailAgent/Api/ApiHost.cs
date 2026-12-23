@@ -48,6 +48,7 @@ public static class ApiHost
         builder.Services.AddSingleton<Admin.AdminSessions>();
         builder.Services.AddSingleton<Admin.LoginCodeRegistry>();
         builder.Services.AddSingleton<Admin.RuleFileService>();
+        builder.Services.AddSingleton<Admin.PromptPackageService>();
         builder.Services.AddSingleton<Admin.SettingsService>();
         builder.Services.AddSingleton<Hosting.ISystemMetrics, Hosting.SystemMetrics>();
         builder.Services.AddSingleton<Hosting.PerformanceMonitor>();

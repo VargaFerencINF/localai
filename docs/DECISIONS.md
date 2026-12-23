@@ -817,3 +817,10 @@ no approval step. `llm_calls` stores tokens, cost and duration of every call, ne
 ### D-1208 YamlDotNet 18.1.2
 Updated from 18.1.0 because of GHSA-r5w3-c3gf-w53h (high severity, NuGet audit stops the build). The released v1.3.0
 still contains 18.1.0; YAML is only read from the local rules folder.
+
+### D-1209 Prompt package
+One .zip (`csomag.json`, `rules/...`, read-only `attekintes/...`) from the Szabályok page or `export-prompts` /
+`import-prompts`. Import: size, name and UTF-8 checks, then the real rule loader runs on a temporary copy; only a clean
+package is written. A rule folder in the package replaces the live folder, other rules stay. `enabled`, `output.mode`
+and `output.file` of an existing rule are operator settings and are kept. Before every import and restore the current
+state is saved to `data/prompt-mentesek` (last 30); a restore puts back exactly the saved state.

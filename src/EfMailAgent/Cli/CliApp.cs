@@ -77,6 +77,7 @@ public static class CliApp
 
         AddonCommands.Add(root, dataDirOption, output, error);
         ServiceCommands.Add(root, dataDirOption, output, error);
+        PromptPackageCommands.Add(root, dataDirOption, output, error);
         BenchmarkCommand.Add(root, dataDirOption, output, error);
 
         // No subcommand: run the worker and the HTTP API (console window or Windows service). Started by a person, it also

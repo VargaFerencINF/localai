@@ -415,3 +415,7 @@
 - `kind: order` rules, new sample prompt, provider pause, export guard, per-call log (migration 4), overview banner.
 - The former sample rule is frozen in `src/EfMailAgent.Tests/Fixtures/rows`, its tests still run unchanged.
 - Not verified: the new prompt with a real model. Next: step 3, prompt package export / import.
+
+## AI providers, step 3: prompt package (2026-12-23)
+- Export, preview, import and restore in the admin UI and on the command line; 561 C# tests, 54 UI checks green.
+- Next: step 4, `claude_cli`.

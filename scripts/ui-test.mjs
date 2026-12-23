@@ -466,6 +466,41 @@ try {
     await shot(page, '07-szabalyok');
   });
 
+  await check('Promptcsomag: mentés fájlba, módosított csomag előnézete, betöltés, majd visszaállítás', async () => {
+    await go(page, '#/szabalyok');
+    const [download] = await Promise.all([page.waitForEvent('download'), page.click('#prompt-package button:has-text("Mentés fájlba")')]);
+    const zip = join(work, 'prompt.zip');
+    await download.saveAs(zip);
+    assert(readFileSync(zip).subarray(0, 2).toString() === 'PK', 'a letöltött fájl nem zip');
+
+    // Same content: nothing to load. Then the live prompt is changed, so the saved package differs from it.
+    await page.setInputFiles('#package-file', zip);
+    await page.waitForSelector('#prompt-package:has-text("megegyezik a jelenlegi állapottal")');
+    await page.click('.rule-item:has-text("Reklamáció feldolgozás")');
+    await page.click('.tab:has-text("prompt.md")');
+    await page.fill('textarea.code', 'IDEIGLENES PROMPT');
+    await page.click('.split button.primary:has-text("Mentés")');
+    await until(async () => (await page.textContent('.split')).includes('Mentve'), 'nincs „Mentve”');
+    await page.setInputFiles('#package-file', zip);
+    await page.waitForSelector('#prompt-package li:has-text("módosult: reklamacio/prompt.md")');
+    await shot(page, '07b-promptcsomag');
+    await page.click('#prompt-package button:has-text("Betöltés most")');
+    await until(async () => (await toastText(page)).includes('betöltve'), 'nincs visszajelzés');
+    await page.click('.tab:has-text("prompt.md")');
+    await until(async () => (await page.inputValue('textarea.code')).trim() === REKLAMACIO_PROMPT.trim(), 'nem a csomag promptja van a szerkesztőben');
+
+    await page.click('#prompt-package button:has-text("Korábbi állapotok")');
+    dialogAnswers.push(true, true);
+    await page.click('#prompt-package li button:has-text("Visszaállítás") >> nth=0');
+    await until(async () => (await toastText(page)).includes('visszaállítva'), 'nincs visszajelzés a visszaállításról');
+    await page.click('.tab:has-text("prompt.md")');
+    await until(async () => (await page.inputValue('textarea.code')).includes('IDEIGLENES'), 'a visszaállítás nem hozta vissza a mentett promptot');
+    await page.fill('textarea.code', REKLAMACIO_PROMPT);
+    await page.click('.split button.primary:has-text("Mentés")');
+    await until(async () => (await page.textContent('.split')).includes('Mentve'), 'nincs „Mentve”');
+    dialogAnswers.length = 0;
+  });
+
   await section('6. Tesztkonzol');
   await check('„Tesztelés a Tesztkonzolban”: a szabály előre kiválasztva', async () => {
     await page.click('text=Tesztelés a Tesztkonzolban');
