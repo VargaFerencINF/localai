@@ -440,3 +440,7 @@
 - 40 invented letters, 130 items, with the expected reading as input: every code as expected, no wrong one. The matcher was tuned on these letters, so this is not an independent measurement.
 - 4 letters with the real Claude (subscription): 11 of 12 codes right, 1 left for review ("átmérő", fixed afterwards), none wrong.
 - Next: step 8, comparison command and report. Parquet when the real file arrives.
+
+## AI providers, step 8: comparison (2026-12-23)
+- `compare` command and HTML report; 686 C# tests. Scoring checked with perfect answers (100%) and with deliberately spoiled ones.
+- OPEN: the run on the 40 letters with a real provider waits for the user's confirmation; claude_api also needs a key, the local model the user's machine.

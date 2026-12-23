@@ -883,3 +883,13 @@ A wrong code is worse than an empty one, therefore:
 - a code in the letter must exist and must not contradict the description; a partner name must not contradict the sender's address.
 Otherwise the code stays empty, `jeloltek` lists up to five items and `ellenorzes_oka` says why. Without the files nothing changes.
 The match runs in the test console too. Search is linear over all names: about 3 ms for 20,000 items.
+
+### D-1216 Comparison command
+`compare --dir samples/generated --modes claude_cli,claude_api,local[:model]` runs letters with a known answer through the
+real processing (prompt, model, repair, matching) with the lists next to the letters; no queue, no CSV. The substitute is
+off during a run, and the monthly limit of the API applies. Before real calls it prints the number of letters, calls and,
+for the API, a rough cost, and waits for a typed "igen"; there is no option to skip this.
+Scoring: rows are paired with the expected items mostly by wording, with the code and quantity as a smaller help. An
+expected empty code (ambiguous letter) is right when the code is empty. A letter without a usable answer counts all its
+items as missing. "Észrevétlen hiba" (wrong with status ok, or missing, or extra) is the number to watch.
+The report is one HTML file in `<data dir>/meresek`; it quotes lines of the letters, so it must not get into git.

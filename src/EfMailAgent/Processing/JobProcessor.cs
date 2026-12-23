@@ -48,12 +48,13 @@ public sealed class JobProcessor(
     EffectiveSettings settings,
     TimeZoneInfo timeZone,
     TimeProvider? timeProvider = null,
-    ILogger<JobProcessor>? logger = null)
+    ILogger<JobProcessor>? logger = null,
+    MasterData.OrderMatcher? matcher = null)
 {
     private static readonly JsonSerializerOptions RowsJson = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     /// <summary>Item and partner list; without the files the codes simply stay empty.</summary>
-    public MasterData.OrderMatcher Matcher { get; } = new(new MasterData.MasterDataStore(Path.Combine(settings.DataDirectory.Path, "torzs")));
+    public MasterData.OrderMatcher Matcher { get; } = matcher ?? new(new MasterData.MasterDataStore(Path.Combine(settings.DataDirectory.Path, "torzs")));
 
     private static readonly TimeSpan UnknownUsageLimitPause = TimeSpan.FromMinutes(15);
 
