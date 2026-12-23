@@ -87,7 +87,8 @@ A szolgáltatók az `ILlmClient` mögé kerülnek; a sor, az ellenőrzés, a pá
 szín szerinti szűréssel; (3) csak egyértelmű első helyezett fogadható el, különben jelöltlista és jóváhagyás. A „tucat”
 és a „2x10” átváltását a kód végzi, nem az AI.
 
-**Thunderbird-bővítmény:** nem kell hozzányúlni.
+**Thunderbird-bővítmény:** nem nyúlunk hozzá. Ismert következmény: a bővítmény az „ellenőrzendő” állapotot véglegesnek
+veszi, ezért a jóváhagyás után a levél címkéje „AI: ellenőrzendő” marad. Ha ez zavaró, külön kérésre módosítható.
 
 ## 4. Lépések
 
