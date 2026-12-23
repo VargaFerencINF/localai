@@ -1,0 +1,104 @@
+{
+  "kategoria": "egyszeru",
+  "elvart": {
+    "partner": {
+      "nev": "Pecások Boltja Ürgehát Kft.",
+      "azonosito_a_levelbol": null,
+      "bizonytalan": false
+    },
+    "tetelek": [
+      {
+        "eredeti_szoveg": "100 db rácsos feeder kosár 30 g",
+        "cikk_leiras": "rácsos feeder kosár 30 g",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 100,
+        "egyseg": "db",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "50 db rácsos feeder kosár 40 g",
+        "cikk_leiras": "rácsos feeder kosár 40 g",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 50,
+        "egyseg": "db",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "50 db method kosár 30 g",
+        "cikk_leiras": "method kosár 30 g",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 50,
+        "egyseg": "db",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "20 csomag gyorskapocs M",
+        "cikk_leiras": "gyorskapocs M",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 20,
+        "egyseg": "csomag",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "20 csomag forgókapocs 8-as",
+        "cikk_leiras": "forgókapocs 8-as",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 20,
+        "egyseg": "csomag",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      }
+    ],
+    "nem_ertelmezett_sorok": []
+  },
+  "parositas": {
+    "partnerkod": "P-013",
+    "partner_ellenorzendo": false,
+    "tetelek": [
+      {
+        "cikkszam": "KO-30",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "KO-40",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "MK-30",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "GK-M",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "FK-08",
+        "jeloltek": [],
+        "ellenorzendo": false
+      }
+    ]
+  }
+}

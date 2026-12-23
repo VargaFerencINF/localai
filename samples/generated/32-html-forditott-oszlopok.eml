@@ -1,0 +1,19 @@
+From: =?UTF-8?B?UGVjw6Fzb2sgQm9sdGphIMOccmdlaA==?=
+ =?UTF-8?B?w6F0IEtmdC4=?= <partner13@example.com>
+To: <rendeles@example.com>
+Subject: =?UTF-8?B?ZWzFkXJlbmRlbMOpcyAodMOhYmzDoXph?=
+ =?UTF-8?B?dCk=?=
+Date: Thu, 10 Dec 2026 16:45:00 +0100
+Message-ID: <minta-32-html-forditott-oszlopok@example.com>
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+<html><body><p>Szia! Összeírtam, amit szeretnék:</p>
+<table border="1">
+<tr><th>Db</th><th>Mit</th><th>Megjegyzés</th></tr>
+<tr><td>8</td><td>Tavi teleszkópos bot 6,0 m</td><td></td></tr>
+<tr><td>8</td><td>Vadvíz elsőfékes orsó 1000</td><td>piros dobozost, ha van</td></tr>
+<tr><td>30</td><td>Tavi waggler úszó 6 g</td><td></td></tr>
+</table>
+<p>Ürge Ödön<br>Pecások Boltja Ürgehát Kft.</p></body></html>

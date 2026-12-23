@@ -28,7 +28,7 @@
   <ItemGroup>
     <!-- Shared test vectors (also used by the add-on's Node tests) and sample content. -->
     <None Include="..\..\shared\**\*" LinkBase="shared" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\..\samples\**\*" LinkBase="samples" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\samples\**\*" Exclude="..\..\samples\real\**\*" LinkBase="samples" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Fixtures\**\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

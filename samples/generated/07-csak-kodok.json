@@ -1,0 +1,104 @@
+{
+  "kategoria": "egyszeru",
+  "elvart": {
+    "partner": {
+      "nev": "Nagyhalas Nagyker Zrt.",
+      "azonosito_a_levelbol": "P-015",
+      "bizonytalan": false
+    },
+    "tetelek": [
+      {
+        "eredeti_szoveg": "KM-018-300 ; 100",
+        "cikk_leiras": "KM-018-300",
+        "cikkszam_a_levelbol": "KM-018-300",
+        "mennyiseg": 100,
+        "egyseg": null,
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "KM-022-300 ; 100",
+        "cikk_leiras": "KM-022-300",
+        "cikkszam_a_levelbol": "KM-022-300",
+        "mennyiseg": 100,
+        "egyseg": null,
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "FE-018 ; 60",
+        "cikk_leiras": "FE-018",
+        "cikkszam_a_levelbol": "FE-018",
+        "mennyiseg": 60,
+        "egyseg": null,
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "HF-14 ; 200",
+        "cikk_leiras": "HF-14",
+        "cikkszam_a_levelbol": "HF-14",
+        "mennyiseg": 200,
+        "egyseg": null,
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "HS-12 ; 150",
+        "cikk_leiras": "HS-12",
+        "cikkszam_a_levelbol": "HS-12",
+        "mennyiseg": 150,
+        "egyseg": null,
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      }
+    ],
+    "nem_ertelmezett_sorok": []
+  },
+  "parositas": {
+    "partnerkod": "P-015",
+    "partner_ellenorzendo": false,
+    "tetelek": [
+      {
+        "cikkszam": "KM-018-300",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "KM-022-300",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "FE-018",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "HF-14",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "HS-12",
+        "jeloltek": [],
+        "ellenorzendo": false
+      }
+    ]
+  }
+}

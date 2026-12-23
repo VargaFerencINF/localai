@@ -406,3 +406,7 @@
 - Multiple mailboxes / accounts with per-account rules, and multiple servers.
 - Direct ERP import instead of CSV files, and a review screen to correct `ellenorzendo` rows before export.
 - Optional replacement of rows on re-run (per-job output with a merge step).
+
+## AI providers, step 1: sample data (2026-12-23)
+- 152 invented items, 25 partners, 40 `.eml` letters with expected results in `samples/generated/`, common order schema,
+  consistency tests (474 C# tests green). No program code changed. Next: step 2, common core.

@@ -1,0 +1,87 @@
+{
+  "kategoria": "tablazatos",
+  "elvart": {
+    "partner": {
+      "nev": "Nagyhalas Nagyker Zrt.",
+      "azonosito_a_levelbol": "P-015",
+      "bizonytalan": false
+    },
+    "tetelek": [
+      {
+        "eredeti_szoveg": "KM-020-300 | Kárász monofil zsinór 0,20 mm 300 m | 120 tekercs | 1 890",
+        "cikk_leiras": "Kárász monofil zsinór 0,20 mm 300 m",
+        "cikkszam_a_levelbol": "KM-020-300",
+        "mennyiseg": 120,
+        "egyseg": "tekercs",
+        "egysegar": 1890,
+        "penznem": "HUF",
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "NF-390-80 | Nádas Feeder bot 3,9 m 80 g | 24 db | 16 490",
+        "cikk_leiras": "Nádas Feeder bot 3,9 m 80 g",
+        "cikkszam_a_levelbol": "NF-390-80",
+        "mennyiseg": 24,
+        "egyseg": "db",
+        "egysegar": 16490,
+        "penznem": "HUF",
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "EA-MIX-1 | Csalogató etetőanyag method mix 1 kg | 200 csomag | 790",
+        "cikk_leiras": "Csalogató etetőanyag method mix 1 kg",
+        "cikkszam_a_levelbol": "EA-MIX-1",
+        "mennyiseg": 200,
+        "egyseg": "csomag",
+        "egysegar": 790,
+        "penznem": "HUF",
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "OG-30 | Gömbólom 30 g | 80 csomag | 450",
+        "cikk_leiras": "Gömbólom 30 g",
+        "cikkszam_a_levelbol": "OG-30",
+        "mennyiseg": 80,
+        "egyseg": "csomag",
+        "egysegar": 450,
+        "penznem": "HUF",
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      }
+    ],
+    "nem_ertelmezett_sorok": []
+  },
+  "parositas": {
+    "partnerkod": "P-015",
+    "partner_ellenorzendo": false,
+    "tetelek": [
+      {
+        "cikkszam": "KM-020-300",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "NF-390-80",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "EA-MIX-1",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "OG-30",
+        "jeloltek": [],
+        "ellenorzendo": false
+      }
+    ]
+  }
+}

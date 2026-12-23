@@ -1,0 +1,153 @@
+﻿cikkszam;megnevezes;egyseg
+NF-300-80;Nádas Feeder bot 3,0 m 80 g;db
+NF-300-120;Nádas Feeder bot 3,0 m 120 g;db
+NF-330-80;Nádas Feeder bot 3,3 m 80 g;db
+NF-330-120;Nádas Feeder bot 3,3 m 120 g;db
+NF-360-80;Nádas Feeder bot 3,6 m 80 g;db
+NF-360-120;Nádas Feeder bot 3,6 m 120 g;db
+NF-390-80;Nádas Feeder bot 3,9 m 80 g;db
+NF-390-120;Nádas Feeder bot 3,9 m 120 g;db
+HM-300-60;Hullám Method Feeder bot 3,0 m 60 g;db
+HM-300-90;Hullám Method Feeder bot 3,0 m 90 g;db
+HM-330-60;Hullám Method Feeder bot 3,3 m 60 g;db
+HM-330-90;Hullám Method Feeder bot 3,3 m 90 g;db
+HM-360-60;Hullám Method Feeder bot 3,6 m 60 g;db
+HM-360-90;Hullám Method Feeder bot 3,6 m 90 g;db
+TB-300;Tavi teleszkópos bot 3,0 m;db
+TB-400;Tavi teleszkópos bot 4,0 m;db
+TB-500;Tavi teleszkópos bot 5,0 m;db
+TB-600;Tavi teleszkópos bot 6,0 m;db
+VP-210-25;Vadvíz pergető bot 2,1 m 5-25 g;db
+VP-210-40;Vadvíz pergető bot 2,1 m 10-40 g;db
+VP-240-25;Vadvíz pergető bot 2,4 m 5-25 g;db
+VP-240-40;Vadvíz pergető bot 2,4 m 10-40 g;db
+VP-270-25;Vadvíz pergető bot 2,7 m 5-25 g;db
+VP-270-40;Vadvíz pergető bot 2,7 m 10-40 g;db
+BB-360-30;Bodri bojlis bot 3,6 m 3,0 lb;db
+BB-360-35;Bodri bojlis bot 3,6 m 3,5 lb;db
+BB-390-30;Bodri bojlis bot 3,9 m 3,0 lb;db
+BB-390-35;Bodri bojlis bot 3,9 m 3,5 lb;db
+NO-4000;Nádas nyeletőfékes orsó 4000;db
+NO-5000;Nádas nyeletőfékes orsó 5000;db
+NO-6000;Nádas nyeletőfékes orsó 6000;db
+NO-8000;Nádas nyeletőfékes orsó 8000;db
+VO-1000;Vadvíz elsőfékes orsó 1000;db
+VO-2000;Vadvíz elsőfékes orsó 2000;db
+VO-2500;Vadvíz elsőfékes orsó 2500;db
+VO-3000;Vadvíz elsőfékes orsó 3000;db
+VO-4000;Vadvíz elsőfékes orsó 4000;db
+TO-3000;Tavi hátsófékes orsó 3000;db
+TO-4000;Tavi hátsófékes orsó 4000;db
+TO-5000;Tavi hátsófékes orsó 5000;db
+KM-016-150;Kárász monofil zsinór 0,16 mm 150 m;tekercs
+KM-016-300;Kárász monofil zsinór 0,16 mm 300 m;tekercs
+KM-018-150;Kárász monofil zsinór 0,18 mm 150 m;tekercs
+KM-018-300;Kárász monofil zsinór 0,18 mm 300 m;tekercs
+KM-020-150;Kárász monofil zsinór 0,20 mm 150 m;tekercs
+KM-020-300;Kárász monofil zsinór 0,20 mm 300 m;tekercs
+KM-022-150;Kárász monofil zsinór 0,22 mm 150 m;tekercs
+KM-022-300;Kárász monofil zsinór 0,22 mm 300 m;tekercs
+KM-025-150;Kárász monofil zsinór 0,25 mm 150 m;tekercs
+KM-025-300;Kárász monofil zsinór 0,25 mm 300 m;tekercs
+KM-030-150;Kárász monofil zsinór 0,30 mm 150 m;tekercs
+KM-030-300;Kárász monofil zsinór 0,30 mm 300 m;tekercs
+VF-008-Z;Vadvíz fonott zsinór 0,08 mm 135 m zöld;tekercs
+VF-008-S;Vadvíz fonott zsinór 0,08 mm 135 m sárga;tekercs
+VF-010-Z;Vadvíz fonott zsinór 0,10 mm 135 m zöld;tekercs
+VF-010-S;Vadvíz fonott zsinór 0,10 mm 135 m sárga;tekercs
+VF-012-Z;Vadvíz fonott zsinór 0,12 mm 135 m zöld;tekercs
+VF-012-S;Vadvíz fonott zsinór 0,12 mm 135 m sárga;tekercs
+VF-016-Z;Vadvíz fonott zsinór 0,16 mm 135 m zöld;tekercs
+VF-016-S;Vadvíz fonott zsinór 0,16 mm 135 m sárga;tekercs
+FE-014;Fluorocarbon előkezsinór 0,14 mm 50 m;tekercs
+FE-018;Fluorocarbon előkezsinór 0,18 mm 50 m;tekercs
+FE-022;Fluorocarbon előkezsinór 0,22 mm 50 m;tekercs
+FE-028;Fluorocarbon előkezsinór 0,28 mm 50 m;tekercs
+HP-04;Nádas pontyozó horog 4-es méret;csomag
+HP-06;Nádas pontyozó horog 6-es méret;csomag
+HP-08;Nádas pontyozó horog 8-es méret;csomag
+HP-10;Nádas pontyozó horog 10-es méret;csomag
+HF-08;Nádas feeder horog 8-es méret;csomag
+HF-10;Nádas feeder horog 10-es méret;csomag
+HF-12;Nádas feeder horog 12-es méret;csomag
+HF-14;Nádas feeder horog 14-es méret;csomag
+HF-16;Nádas feeder horog 16-es méret;csomag
+HS-10;Nádas szakáll nélküli horog 10-es méret;csomag
+HS-12;Nádas szakáll nélküli horog 12-es méret;csomag
+HS-14;Nádas szakáll nélküli horog 14-es méret;csomag
+HS-16;Nádas szakáll nélküli horog 16-es méret;csomag
+EA-VAN-1;Csalogató etetőanyag ponty-vanília 1 kg;csomag
+EA-VAN-3;Csalogató etetőanyag ponty-vanília 3 kg;csomag
+EA-EPR-1;Csalogató etetőanyag ponty-eper 1 kg;csomag
+EA-EPR-3;Csalogató etetőanyag ponty-eper 3 kg;csomag
+EA-FAH-1;Csalogató etetőanyag keszeg-fahéj 1 kg;csomag
+EA-FAH-3;Csalogató etetőanyag keszeg-fahéj 3 kg;csomag
+EA-KUK-1;Csalogató etetőanyag amur-kukorica 1 kg;csomag
+EA-KUK-3;Csalogató etetőanyag amur-kukorica 3 kg;csomag
+EA-HAL-1;Csalogató etetőanyag fekete halas 1 kg;csomag
+EA-HAL-3;Csalogató etetőanyag fekete halas 3 kg;csomag
+EA-MIX-1;Csalogató etetőanyag method mix 1 kg;csomag
+EA-MIX-3;Csalogató etetőanyag method mix 3 kg;csomag
+BJ-EPR-16;Csalogató bojli eper-hal 16 mm 1 kg;csomag
+BJ-EPR-20;Csalogató bojli eper-hal 20 mm 1 kg;csomag
+BJ-ANA-16;Csalogató bojli ananász 16 mm 1 kg;csomag
+BJ-ANA-20;Csalogató bojli ananász 20 mm 1 kg;csomag
+BJ-TIN-16;Csalogató bojli tintahal 16 mm 1 kg;csomag
+BJ-TIN-20;Csalogató bojli tintahal 20 mm 1 kg;csomag
+PL-2;Csalogató halas pellet 2 mm 800 g;csomag
+PL-4;Csalogató halas pellet 4 mm 800 g;csomag
+PL-6;Csalogató halas pellet 6 mm 800 g;csomag
+WP-08-F;Csalogató wafter 8 mm fehér;doboz
+WP-08-S;Csalogató wafter 8 mm sárga;doboz
+WP-08-R;Csalogató wafter 8 mm rózsaszín;doboz
+WP-10-F;Csalogató wafter 10 mm fehér;doboz
+WP-10-S;Csalogató wafter 10 mm sárga;doboz
+WP-10-R;Csalogató wafter 10 mm rózsaszín;doboz
+KO-20;Rácsos feeder kosár 20 g;db
+KO-30;Rácsos feeder kosár 30 g;db
+KO-40;Rácsos feeder kosár 40 g;db
+KO-60;Rácsos feeder kosár 60 g;db
+MK-20;Method kosár 20 g;db
+MK-30;Method kosár 30 g;db
+MK-40;Method kosár 40 g;db
+OG-10;Gömbólom 10 g;csomag
+OG-20;Gömbólom 20 g;csomag
+OG-30;Gömbólom 30 g;csomag
+OK-20;Körteólom 20 g;csomag
+OK-40;Körteólom 40 g;csomag
+OK-60;Körteólom 60 g;csomag
+UW-2;Tavi waggler úszó 2 g;db
+UW-4;Tavi waggler úszó 4 g;db
+UW-6;Tavi waggler úszó 6 g;db
+UB-10;Tavi keszegező úszó 1,0 g;db
+UB-15;Tavi keszegező úszó 1,5 g;db
+UB-20;Tavi keszegező úszó 2,0 g;db
+FK-06;Forgókapocs 6-os méret;csomag
+FK-08;Forgókapocs 8-as méret;csomag
+FK-10;Forgókapocs 10-es méret;csomag
+GK-S;Gyorskapocs S méret;csomag
+GK-M;Gyorskapocs M méret;csomag
+GK-L;Gyorskapocs L méret;csomag
+GU-S;Gumiütköző S méret;csomag
+GU-M;Gumiütköző M méret;csomag
+SZ-K-Z;Tavi horgászszék karfás zöld;db
+SZ-K-T;Tavi horgászszék karfás terepmintás;db
+SZ-N-Z;Tavi horgászszék karfa nélküli zöld;db
+ME-50;Merítőfej 50 cm;db
+ME-60;Merítőfej 60 cm;db
+MN-20;Merítőnyél 2,0 m;db
+MN-30;Merítőnyél 3,0 m;db
+HT-20;Haltartó szák 2,0 m;db
+HT-30;Haltartó szák 3,0 m;db
+HT-40;Haltartó szák 4,0 m;db
+BZ-130-F;Botzsák 130 cm fekete;db
+BZ-130-Z;Botzsák 130 cm zöld;db
+BZ-150-F;Botzsák 150 cm fekete;db
+BZ-150-Z;Botzsák 150 cm zöld;db
+FL-200;Fejlámpa 200 lumen;db
+FL-400;Fejlámpa 400 lumen;db
+ML-M;Horgászmellény M méret;db
+ML-L;Horgászmellény L méret;db
+ML-XL;Horgászmellény XL méret;db
+ER-22;Horgászernyő 2,2 m;db
+ER-25;Horgászernyő 2,5 m;db

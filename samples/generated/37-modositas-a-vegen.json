@@ -1,0 +1,70 @@
+{
+  "kategoria": "modositas",
+  "elvart": {
+    "partner": {
+      "nev": "Szákos Horgásztanya Kft.",
+      "azonosito_a_levelbol": null,
+      "bizonytalan": false
+    },
+    "tetelek": [
+      {
+        "eredeti_szoveg": "Hullám Method Feeder bot 3,0 m 60 g – 10 db",
+        "cikk_leiras": "Hullám Method Feeder bot 3,0 m 60 g",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 15,
+        "egyseg": "db",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": "Módosítás a levélben: 10 helyett 15 db."
+      },
+      {
+        "eredeti_szoveg": "Method kosár 30 g – 80 db",
+        "cikk_leiras": "Method kosár 30 g",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 80,
+        "egyseg": "db",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "Vadvíz fonott zsinór 0,12 mm sárga – 12 tekercs",
+        "cikk_leiras": "Vadvíz fonott zsinór 0,12 mm sárga",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 12,
+        "egyseg": "tekercs",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      }
+    ],
+    "nem_ertelmezett_sorok": []
+  },
+  "parositas": {
+    "partnerkod": "P-019",
+    "partner_ellenorzendo": false,
+    "tetelek": [
+      {
+        "cikkszam": "HM-300-60",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "MK-30",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "VF-012-S",
+        "jeloltek": [],
+        "ellenorzendo": false
+      }
+    ]
+  }
+}

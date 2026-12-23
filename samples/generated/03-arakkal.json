@@ -1,0 +1,70 @@
+{
+  "kategoria": "egyszeru",
+  "elvart": {
+    "partner": {
+      "nev": "Ezüst Pikkely Kft.",
+      "azonosito_a_levelbol": "P-010",
+      "bizonytalan": false
+    },
+    "tetelek": [
+      {
+        "eredeti_szoveg": "6 db Vadvíz pergető bot 2,4 m 10-40 g, 14 990 Ft/db",
+        "cikk_leiras": "Vadvíz pergető bot 2,4 m 10-40 g",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 6,
+        "egyseg": "db",
+        "egysegar": 14990,
+        "penznem": "HUF",
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "6 db Vadvíz elsőfékes orsó 2500, 9 490 Ft/db",
+        "cikk_leiras": "Vadvíz elsőfékes orsó 2500",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 6,
+        "egyseg": "db",
+        "egysegar": 9490,
+        "penznem": "HUF",
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "12 tekercs Vadvíz fonott zsinór 0,12 mm 135 m zöld, 4 290 Ft",
+        "cikk_leiras": "Vadvíz fonott zsinór 0,12 mm 135 m zöld",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 12,
+        "egyseg": "tekercs",
+        "egysegar": 4290,
+        "penznem": "HUF",
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      }
+    ],
+    "nem_ertelmezett_sorok": []
+  },
+  "parositas": {
+    "partnerkod": "P-010",
+    "partner_ellenorzendo": false,
+    "tetelek": [
+      {
+        "cikkszam": "VP-240-40",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "VO-2500",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "VF-012-Z",
+        "jeloltek": [],
+        "ellenorzendo": false
+      }
+    ]
+  }
+}

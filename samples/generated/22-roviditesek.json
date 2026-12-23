@@ -1,0 +1,104 @@
+{
+  "kategoria": "elirasos",
+  "elvart": {
+    "partner": {
+      "nev": "Damil Udvar bt",
+      "azonosito_a_levelbol": null,
+      "bizonytalan": false
+    },
+    "tetelek": [
+      {
+        "eredeti_szoveg": "monof. 0,20 150m 2x10 tek",
+        "cikk_leiras": "monof. 0,20 150m",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 20,
+        "egyseg": "tekercs",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "monof. 0,16 150m 2x10 tek",
+        "cikk_leiras": "monof. 0,16 150m",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 20,
+        "egyseg": "tekercs",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "fluoro 0,22 10 tek",
+        "cikk_leiras": "fluoro 0,22",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 10,
+        "egyseg": "tekercs",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "pontyozó hor. 6-os 15 cs",
+        "cikk_leiras": "pontyozó hor. 6-os",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 15,
+        "egyseg": "csomag",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "gyorskap. L 10 cs",
+        "cikk_leiras": "gyorskap. L",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 10,
+        "egyseg": "csomag",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      }
+    ],
+    "nem_ertelmezett_sorok": []
+  },
+  "parositas": {
+    "partnerkod": "P-021",
+    "partner_ellenorzendo": false,
+    "tetelek": [
+      {
+        "cikkszam": "KM-020-150",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "KM-016-150",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "FE-022",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "HP-06",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "GK-L",
+        "jeloltek": [],
+        "ellenorzendo": false
+      }
+    ]
+  }
+}

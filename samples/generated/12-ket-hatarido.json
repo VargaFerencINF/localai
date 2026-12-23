@@ -1,0 +1,87 @@
+{
+  "kategoria": "egyszeru",
+  "elvart": {
+    "partner": {
+      "nev": "Szákos Horgásztanya Kft.",
+      "azonosito_a_levelbol": null,
+      "bizonytalan": false
+    },
+    "tetelek": [
+      {
+        "eredeti_szoveg": "Haltartó szák 3,0 m, 10 db",
+        "cikk_leiras": "Haltartó szák 3,0 m",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 10,
+        "egyseg": "db",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": "2027-02-01",
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "Haltartó szák 4,0 m, 5 db",
+        "cikk_leiras": "Haltartó szák 4,0 m",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 5,
+        "egyseg": "db",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": "2027-02-01",
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "Hullám Method Feeder bot 3,3 m 60 g, 8 db",
+        "cikk_leiras": "Hullám Method Feeder bot 3,3 m 60 g",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 8,
+        "egyseg": "db",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": "2027-03-20",
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "Hullám Method Feeder bot 3,6 m 90 g, 8 db",
+        "cikk_leiras": "Hullám Method Feeder bot 3,6 m 90 g",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 8,
+        "egyseg": "db",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": "2027-03-20",
+        "bizonytalan": false,
+        "megjegyzes": null
+      }
+    ],
+    "nem_ertelmezett_sorok": []
+  },
+  "parositas": {
+    "partnerkod": "P-019",
+    "partner_ellenorzendo": false,
+    "tetelek": [
+      {
+        "cikkszam": "HT-30",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "HT-40",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "HM-330-60",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "HM-360-90",
+        "jeloltek": [],
+        "ellenorzendo": false
+      }
+    ]
+  }
+}

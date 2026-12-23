@@ -1,0 +1,17 @@
+{
+  "kategoria": "nem_rendeles",
+  "elvart": {
+    "partner": {
+      "nev": "Tóparti Kisbolt és Horgászat",
+      "azonosito_a_levelbol": null,
+      "bizonytalan": false
+    },
+    "tetelek": [],
+    "nem_ertelmezett_sorok": []
+  },
+  "parositas": {
+    "partnerkod": "P-017",
+    "partner_ellenorzendo": false,
+    "tetelek": []
+  }
+}

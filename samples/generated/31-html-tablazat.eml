@@ -1,0 +1,19 @@
+From: Nagyhalas Nagyker Zrt. <partner15@example.com>
+To: <rendeles@example.com>
+Subject: =?UTF-8?B?RWzFkXJlbmRlbMOpcyB0w6FibMOhemF0?=
+ =?UTF-8?B?YmFu?=
+Date: Sat, 05 Dec 2026 09:30:00 +0100
+Message-ID: <minta-31-html-tablazat@example.com>
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+<html><body><p>Tisztelt Partnerünk! Előrendelésünk az alábbi táblázatban, partnerkódunk P-015.</p>
+<table border="1">
+<tr><th>Cikkszám</th><th>Megnevezés</th><th>Menny.</th><th>Nettó ár (Ft)</th></tr>
+<tr><td>KM-020-300</td><td>Kárász monofil zsinór 0,20 mm 300 m</td><td>120 tekercs</td><td>1 890</td></tr>
+<tr><td>NF-390-80</td><td>Nádas Feeder bot 3,9 m 80 g</td><td>24 db</td><td>16 490</td></tr>
+<tr><td>EA-MIX-1</td><td>Csalogató etetőanyag method mix 1 kg</td><td>200 csomag</td><td>790</td></tr>
+<tr><td>OG-30</td><td>Gömbólom 30 g</td><td>80 csomag</td><td>450</td></tr>
+</table>
+<p>Halas Hedvig<br>Nagyhalas Nagyker Zrt.</p></body></html>

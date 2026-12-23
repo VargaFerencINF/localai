@@ -1,0 +1,98 @@
+{
+  "kategoria": "hianyos",
+  "elvart": {
+    "partner": {
+      "nev": "Sügérzugoly Bt.",
+      "azonosito_a_levelbol": null,
+      "bizonytalan": false
+    },
+    "tetelek": [
+      {
+        "eredeti_szoveg": "10 db feeder bot 3,6 m",
+        "cikk_leiras": "feeder bot 3,6 m",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 10,
+        "egyseg": "db",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": true,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "20 csomag horog 12-es",
+        "cikk_leiras": "horog 12-es",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 20,
+        "egyseg": "csomag",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": true,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "15 tekercs monofil 0,18",
+        "cikk_leiras": "monofil 0,18",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 15,
+        "egyseg": "tekercs",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": true,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "5 db horgászmellény L",
+        "cikk_leiras": "horgászmellény L",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 5,
+        "egyseg": "db",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      }
+    ],
+    "nem_ertelmezett_sorok": []
+  },
+  "parositas": {
+    "partnerkod": "P-012",
+    "partner_ellenorzendo": false,
+    "tetelek": [
+      {
+        "cikkszam": null,
+        "jeloltek": [
+          "NF-360-80",
+          "NF-360-120",
+          "HM-360-60",
+          "HM-360-90"
+        ],
+        "ellenorzendo": true
+      },
+      {
+        "cikkszam": null,
+        "jeloltek": [
+          "HF-12",
+          "HS-12"
+        ],
+        "ellenorzendo": true
+      },
+      {
+        "cikkszam": null,
+        "jeloltek": [
+          "KM-018-150",
+          "KM-018-300"
+        ],
+        "ellenorzendo": true
+      },
+      {
+        "cikkszam": "ML-L",
+        "jeloltek": [],
+        "ellenorzendo": false
+      }
+    ]
+  }
+}

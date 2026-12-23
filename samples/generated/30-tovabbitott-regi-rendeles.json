@@ -1,0 +1,53 @@
+{
+  "kategoria": "tovabbitott",
+  "elvart": {
+    "partner": {
+      "nev": "Zöld Nád Horgászszaküzlet Kft.",
+      "azonosito_a_levelbol": null,
+      "bizonytalan": false
+    },
+    "tetelek": [
+      {
+        "eredeti_szoveg": "Tavi horgászszék karfa nélküli zöld: 4 db",
+        "cikk_leiras": "Tavi horgászszék karfa nélküli zöld",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 4,
+        "egyseg": "db",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "Csalogató wafter 10 mm sárga: 12 doboz",
+        "cikk_leiras": "Csalogató wafter 10 mm sárga",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 12,
+        "egyseg": "doboz",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      }
+    ],
+    "nem_ertelmezett_sorok": []
+  },
+  "parositas": {
+    "partnerkod": "P-022",
+    "partner_ellenorzendo": false,
+    "tetelek": [
+      {
+        "cikkszam": "SZ-N-Z",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "WP-10-S",
+        "jeloltek": [],
+        "ellenorzendo": false
+      }
+    ]
+  }
+}

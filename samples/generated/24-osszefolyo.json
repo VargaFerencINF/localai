@@ -1,0 +1,87 @@
+{
+  "kategoria": "elirasos",
+  "elvart": {
+    "partner": {
+      "nev": "pontyvolgy pecabolt",
+      "azonosito_a_levelbol": null,
+      "bizonytalan": false
+    },
+    "tetelek": [
+      {
+        "eredeti_szoveg": "kosar racsos 20as 50db",
+        "cikk_leiras": "kosar racsos 20as",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 50,
+        "egyseg": "db",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "method kosar 20as 50db",
+        "cikk_leiras": "method kosar 20as",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 50,
+        "egyseg": "db",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "forgokap 10es 10 cs",
+        "cikk_leiras": "forgokap 10es",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 10,
+        "egyseg": "csomag",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "gumiutk M 10cs",
+        "cikk_leiras": "gumiutk M",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 10,
+        "egyseg": "csomag",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      }
+    ],
+    "nem_ertelmezett_sorok": []
+  },
+  "parositas": {
+    "partnerkod": "P-003",
+    "partner_ellenorzendo": false,
+    "tetelek": [
+      {
+        "cikkszam": "KO-20",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "MK-20",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "FK-10",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "GU-M",
+        "jeloltek": [],
+        "ellenorzendo": false
+      }
+    ]
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["partner", "tetelek", "nem_ertelmezett_sorok"],
+  "properties": {
+    "partner": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["nev", "azonosito_a_levelbol", "bizonytalan"],
+      "properties": {
+        "nev": { "type": ["string", "null"], "description": "A megrendelő neve, ahogy a levélben szerepel (nem a továbbító kolléga)" },
+        "azonosito_a_levelbol": { "type": ["string", "null"], "description": "Partnerkód vagy más azonosító, csak ha a levélben szó szerint szerepel" },
+        "bizonytalan": { "type": "boolean" }
+      }
+    },
+    "tetelek": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["eredeti_szoveg", "cikk_leiras", "cikkszam_a_levelbol", "mennyiseg", "egyseg", "egysegar", "penznem", "szallitasi_datum", "bizonytalan", "megjegyzes"],
+        "properties": {
+          "eredeti_szoveg": { "type": "string", "description": "A tétel szövege szó szerint a levélből" },
+          "cikk_leiras": { "type": "string", "description": "A termék megnevezése mennyiség, ár és cikkszám nélkül" },
+          "cikkszam_a_levelbol": { "type": ["string", "null"], "description": "Cikkszám, csak ha a levélben szó szerint szerepel" },
+          "mennyiseg": { "type": ["number", "null"], "description": "A rendelt mennyiség; ha nincs megadva, null" },
+          "egyseg": { "type": ["string", "null"] },
+          "egysegar": { "type": ["number", "null"] },
+          "penznem": { "type": ["string", "null"], "description": "ISO kód (HUF, EUR), csak ha van egységár" },
+          "szallitasi_datum": { "type": ["string", "null"], "description": "ÉÉÉÉ-HH-NN, ha a levélben konkrét nap szerepel" },
+          "bizonytalan": { "type": "boolean" },
+          "megjegyzes": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "nem_ertelmezett_sorok": { "type": "array", "items": { "type": "string" } }
+  }
+}

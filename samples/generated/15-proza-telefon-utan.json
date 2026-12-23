@@ -1,0 +1,70 @@
+{
+  "kategoria": "folyoszoveg",
+  "elvart": {
+    "partner": {
+      "nev": "Kapásjelző Kereskedés Kft.",
+      "azonosito_a_levelbol": null,
+      "bizonytalan": false
+    },
+    "tetelek": [
+      {
+        "eredeti_szoveg": "a Nádas Feeder botból a 3,9-es 120 grammosat kérjük, abból nyolcat",
+        "cikk_leiras": "Nádas Feeder bot 3,9 m 120 g",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 8,
+        "egyseg": "db",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "nyeletőfékes orsóból a 6000-esből szintén nyolc darab",
+        "cikk_leiras": "nyeletőfékes orsó 6000",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 8,
+        "egyseg": "db",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "0,14-es fluorocarbonból 15 tekercs",
+        "cikk_leiras": "fluorocarbon 0,14",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 15,
+        "egyseg": "tekercs",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      }
+    ],
+    "nem_ertelmezett_sorok": []
+  },
+  "parositas": {
+    "partnerkod": "P-007",
+    "partner_ellenorzendo": false,
+    "tetelek": [
+      {
+        "cikkszam": "NF-390-120",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "NO-6000",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "FE-014",
+        "jeloltek": [],
+        "ellenorzendo": false
+      }
+    ]
+  }
+}

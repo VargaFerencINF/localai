@@ -22,3 +22,7 @@ node_modules/
 # OS
 .DS_Store
 Thumbs.db
+
+# Real customer letters for the comparison command: never commit them (only the folder and its guide)
+samples/real/*
+!samples/real/README.md

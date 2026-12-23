@@ -10,6 +10,7 @@
 # Byte-exact fixtures: never touch line endings or BOM
 *.eml -text
 samples/expected/*.csv -text
+samples/generated/torzs/*.csv -text
 
 *.png binary
 *.ico binary

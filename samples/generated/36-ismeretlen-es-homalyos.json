@@ -1,0 +1,58 @@
+{
+  "kategoria": "hianyos",
+  "elvart": {
+    "partner": {
+      "nev": null,
+      "azonosito_a_levelbol": null,
+      "bizonytalan": true
+    },
+    "tetelek": [
+      {
+        "eredeti_szoveg": "3 db elektromos kapásjelző szett",
+        "cikk_leiras": "elektromos kapásjelző szett",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 3,
+        "egyseg": "db",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "pár csomag vanília etetőanyag",
+        "cikk_leiras": "vanília etetőanyag",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": null,
+        "egyseg": "csomag",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": true,
+        "megjegyzes": "A mennyiség nem pontos („pár csomag”)."
+      }
+    ],
+    "nem_ertelmezett_sorok": [
+      "aztán abból a múltkori izéből is jöhet"
+    ]
+  },
+  "parositas": {
+    "partnerkod": null,
+    "partner_ellenorzendo": true,
+    "tetelek": [
+      {
+        "cikkszam": null,
+        "jeloltek": [],
+        "ellenorzendo": true
+      },
+      {
+        "cikkszam": null,
+        "jeloltek": [
+          "EA-VAN-1",
+          "EA-VAN-3"
+        ],
+        "ellenorzendo": true
+      }
+    ]
+  }
+}

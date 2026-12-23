@@ -1,0 +1,53 @@
+{
+  "kategoria": "tovabbitott",
+  "elvart": {
+    "partner": {
+      "nev": "Morcos Márna Horgászbolt Kft.",
+      "azonosito_a_levelbol": null,
+      "bizonytalan": false
+    },
+    "tetelek": [
+      {
+        "eredeti_szoveg": "Bodri bojlis bot 3,6 m 3,0 lb – 6 db",
+        "cikk_leiras": "Bodri bojlis bot 3,6 m 3,0 lb",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 6,
+        "egyseg": "db",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "Csalogató bojli ananász 20 mm 1 kg – 20 csomag",
+        "cikk_leiras": "Csalogató bojli ananász 20 mm 1 kg",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 20,
+        "egyseg": "csomag",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      }
+    ],
+    "nem_ertelmezett_sorok": []
+  },
+  "parositas": {
+    "partnerkod": "P-018",
+    "partner_ellenorzendo": false,
+    "tetelek": [
+      {
+        "cikkszam": "BB-360-30",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "BJ-ANA-20",
+        "jeloltek": [],
+        "ellenorzendo": false
+      }
+    ]
+  }
+}

@@ -1,0 +1,70 @@
+{
+  "kategoria": "egyszeru",
+  "elvart": {
+    "partner": {
+      "nev": "Három Kárász Horgászbolt Kft.",
+      "azonosito_a_levelbol": null,
+      "bizonytalan": false
+    },
+    "tetelek": [
+      {
+        "eredeti_szoveg": "NF-360-120 Nádas Feeder bot 3,6 m 120 g – 10 db",
+        "cikk_leiras": "Nádas Feeder bot 3,6 m 120 g",
+        "cikkszam_a_levelbol": "NF-360-120",
+        "mennyiseg": 10,
+        "egyseg": "db",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "NO-5000 Nádas nyeletőfékes orsó 5000 – 10 db",
+        "cikk_leiras": "Nádas nyeletőfékes orsó 5000",
+        "cikkszam_a_levelbol": "NO-5000",
+        "mennyiseg": 10,
+        "egyseg": "db",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "KM-025-150 Kárász monofil zsinór 0,25 mm 150 m – 40 tekercs",
+        "cikk_leiras": "Kárász monofil zsinór 0,25 mm 150 m",
+        "cikkszam_a_levelbol": "KM-025-150",
+        "mennyiseg": 40,
+        "egyseg": "tekercs",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      }
+    ],
+    "nem_ertelmezett_sorok": []
+  },
+  "parositas": {
+    "partnerkod": "P-001",
+    "partner_ellenorzendo": false,
+    "tetelek": [
+      {
+        "cikkszam": "NF-360-120",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "NO-5000",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "KM-025-150",
+        "jeloltek": [],
+        "ellenorzendo": false
+      }
+    ]
+  }
+}

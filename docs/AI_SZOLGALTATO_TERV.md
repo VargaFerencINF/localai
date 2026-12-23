@@ -1,6 +1,6 @@
 # Terv: cserélhető AI-szolgáltató (claude_cli / claude_api / local)
 
-Állapot: **jóváhagyásra vár** · 2026-12-23 · ág: `feature/ai-providers` · kód még nem változott.
+Állapot: **jóváhagyva** (2026-12-23), az 1. lépés kész · ág: `feature/ai-providers`
 
 ## 1. A jelenlegi lánc
 
@@ -59,7 +59,8 @@ A szolgáltatók az `ILlmClient` mögé kerülnek; a sor, az ellenőrzés, a pá
 | Titok | `Security/ISecretStore`, `DpapiSecretStore` | – |
 | Kinyerés | `Orders/OrderSchema`, `OrderExtraction` | `JobProcessor`, `RuleLoader` (`output.kind: order`) |
 | Törzsadat | `MasterData/MasterDataStore`, `ItemMatcher`, `PartnerMatcher` | – |
-| Jóváhagyás | `Orders/OrderLineStore`, `ApprovalService` | `CsvWriter`, `AdminEndpoints`, `app.js` |
+| Tételek és export | `Orders/OrderLineStore` | `CsvWriter`, `AdminEndpoints`, `app.js` |
+| Promptcsomag | `Rules/PromptPackage` | `RuleFileService`, `AdminEndpoints`, `app.js`, `CliApp` |
 | Mérés | `Cli/CompareCommand`, `scripts/generate-samples` | `CliApp` |
 | Beállítás | – | `AppSettings`, `SettingsService`, `SettingsValidator`, `ServiceRegistration` |
 
@@ -79,28 +80,33 @@ A szolgáltatók az `ILlmClient` mögé kerülnek; a sor, az ellenőrzés, a pá
 
 - `jobs`: `provider`, `cost_usd`, `exported_at` (ha ki van töltve, nem exportálható újra).
 - `order_lines`: eredeti szöveg, leírás, levélbeli cikkszám, mennyiség, egység, párosított cikkszám, jelöltek, állapot
-  (`ok` / `review` / `approved` / `rejected`), indok.
+  (`ok` / `ellenorzendo`), indok.
 - `llm_calls`: szolgáltató, modell, tokenek, költség, idő, hibafajta (ebből jön a havi plafon).
 - `provider_state`: szünet oka és vége, hogy újraindítás után se próbálkozzon feleslegesen.
 
 **Párosítás:** (1) a levélbeli cikkszám pontos keresése, majd összevetés a leírással; (2) névhasonlóság méret, szám és
-szín szerinti szűréssel; (3) csak egyértelmű első helyezett fogadható el, különben jelöltlista és jóváhagyás. A „tucat”
+szín szerinti szűréssel; (3) csak egyértelmű első helyezett fogadható el, különben a sor `ellenorzendo`, és a jelöltek is
+bekerülnek a CSV-be. Törzsadat nélkül a párosítás kimarad, és a levélbeli cikkszám megy tovább. A „tucat”
 és a „2x10” átváltását a kód végzi, nem az AI.
 
-**Thunderbird-bővítmény:** nem nyúlunk hozzá. Ismert következmény: a bővítmény az „ellenőrzendő” állapotot véglegesnek
-veszi, ezért a jóváhagyás után a levél címkéje „AI: ellenőrzendő” marad. Ha ez zavaró, külön kérésre módosítható.
+**Promptcsomag:** egyetlen `.zip`, benne minden, amit a levél mellett a modellnek küldünk: `system.md`, a szabályok
+(`rule.yaml`, `prompt.md`, skillek) és a kimeneti mezők leírása. A felületről és parancssorból is menthető és
+visszatölthető, új kiadás nélkül. Visszatöltés előtt ellenőrizzük, a régi állapotról mentés készül, és egy gombbal
+visszaállítható. A séma szerkezete nem a csomag része, mert a program többi része épül rá.
+
+**Thunderbird-bővítmény:** nem kell hozzányúlni.
 
 ## 4. Lépések
 
 Minden lépés végén zöld tesztek és commit.
 
-1. **Mintaadat:** 150 cikk, 25 partner, 40 `.eml` + elvárt JSON, ellenőrző kód, üres `samples/real/`.
-2. **Közös mag:** `order` séma, új hibafajták, `order_lines`; a helyi mód ezen is fut.
-3. **Törzsadat és párosítás:** a 40 levél elvárt adatain mérve, AI nélkül.
-4. **Jóváhagyási lista és export:** CSV-be csak ellenőrzött sor, `exported_at` védelem, felület.
-5. **claude_cli:** folyamatkezelés, belépésfigyelés, kerethiány, hamis `claude` folyamattal tesztelve.
-6. **claude_api:** SDK, DPAPI-kulcs, költség és havi plafon, hamis API-válaszokkal tesztelve.
-7. **Beállítások felület:** választó, kapcsolatteszt, állapotjelző, tartalék (alapból ki), váltásnapló.
+1. **Mintaadat – kész:** 152 cikk, 25 partner, 40 `.eml` + elvárt JSON, ellenőrző tesztek, üres `samples/real/`.
+2. **Közös mag:** `order` séma, új hibafajták, `order_lines`, `exported_at` védelem; a helyi mód ezen is fut.
+3. **Promptcsomag** mentése és visszatöltése.
+4. **claude_cli:** folyamatkezelés, belépésfigyelés, kerethiány, hamis `claude` folyamattal tesztelve.
+5. **claude_api:** SDK, DPAPI-kulcs, költség és havi plafon, hamis API-válaszokkal tesztelve.
+6. **Beállítások felület:** választó, kapcsolatteszt, állapotjelző, tartalék (alapból ki), váltásnapló.
+7. **Törzsadat és párosítás:** CSV a mintaadathoz; a Parquet olvasó akkor készül, ha megvan a valódi fájl.
 8. **Összehasonlító parancs és riport.**
 9. **`TELEPITES.md`, dokumentáció, Windows CI, kiadás.**
 
@@ -115,15 +121,13 @@ Minden lépés végén zöld tesztek és commit.
 | A belépés lejár, és csak böngészőben újítható | Óránkénti ellenőrzés, 7 napos figyelmeztetés |
 | A homokozóban nincs helyi modell, Windows és API-kulcs | A riport `local` és `claude_api` része a te gépeden futtatandó |
 
-## 6. Eldöntendő kérdések
+## 6. Döntések (2026-12-23)
 
-1. **Hiányzó mezők.** A megadott sémában nincs egységár, pénznem és szállítási határidő, pedig a mai CSV tartalmazza.
-   *Javaslat: tételenként `egysegar`, `penznem`, `szallitasi_datum`, mind lehet `null`.*
-2. **Helyi mód.** A „változatlan működés” és az „azonos séma mindhárom módnál” együtt nem teljesíthető.
-   *Javaslat: a helyi kliens változatlan, de az előrendelés szabály mindhárom módban az új sémát használja; a régi
-   `rows` típusú szabályok továbbra is működnek.*
-3. **Részben bizonytalan rendelés.** *Javaslat: az egész levél megvárja a jóváhagyást, és egyben megy a CSV-be, hogy ne
-   legyen fél rendelés az ERP-ben.*
-4. **Törzsadat.** Milyen formában jön a valódi cikk- és partnerlista? *Javaslat: két CSV egy figyelt mappában
-   (`cikkszam;megnevezes;egyseg` és `partnerkod;nev;email`).*
-5. **Előfizetés.** Pro/Max vagy Team/Enterprise fiókról van szó?
+1. Egységár, pénznem és szállítási dátum bekerül a sémába, nem kötelező (`null` lehet).
+2. A helyi mód is az új sémát használja az előrendelésnél.
+3. **Nincs jóváhagyási lista a programban.** Minden sor azonnal a CSV-be kerül, a bizonytalan `ellenorzendo`
+   jelöléssel; a jóváhagyás a külső webes felületen történik. Ez felülírja az eredeti „CSV-be csak ellenőrzött sor
+   mehet” előírást.
+4. A cikk- és partnerlista később érkezik, várhatóan Parquet formátumban.
+5. Pro előfizetés; mindkét Claude mód elkészül.
+6. Új igény: a teljes prompt menthető és visszatölthető legyen kiadás nélkül.

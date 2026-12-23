@@ -1,0 +1,138 @@
+{
+  "kategoria": "egyszeru",
+  "elvart": {
+    "partner": {
+      "nev": "Lomha Harcsa Horgászáruház Kft.",
+      "azonosito_a_levelbol": null,
+      "bizonytalan": false
+    },
+    "tetelek": [
+      {
+        "eredeti_szoveg": "Bodri bojlis bot 3,9 m 3,5 lb - 8 db",
+        "cikk_leiras": "Bodri bojlis bot 3,9 m 3,5 lb",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 8,
+        "egyseg": "db",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "Tavi teleszkópos bot 5,0 m - 12 db",
+        "cikk_leiras": "Tavi teleszkópos bot 5,0 m",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 12,
+        "egyseg": "db",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "Nádas nyeletőfékes orsó 8000 - 8 db",
+        "cikk_leiras": "Nádas nyeletőfékes orsó 8000",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 8,
+        "egyseg": "db",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "Tavi hátsófékes orsó 4000 - 12 db",
+        "cikk_leiras": "Tavi hátsófékes orsó 4000",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 12,
+        "egyseg": "db",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "Merítőfej 60 cm - 10 db",
+        "cikk_leiras": "Merítőfej 60 cm",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 10,
+        "egyseg": "db",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "Merítőnyél 3,0 m - 10 db",
+        "cikk_leiras": "Merítőnyél 3,0 m",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 10,
+        "egyseg": "db",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "Horgászernyő 2,5 m - 5 db",
+        "cikk_leiras": "Horgászernyő 2,5 m",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 5,
+        "egyseg": "db",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      }
+    ],
+    "nem_ertelmezett_sorok": []
+  },
+  "parositas": {
+    "partnerkod": "P-006",
+    "partner_ellenorzendo": false,
+    "tetelek": [
+      {
+        "cikkszam": "BB-390-35",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "TB-500",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "NO-8000",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "TO-4000",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "ME-60",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "MN-30",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "ER-25",
+        "jeloltek": [],
+        "ellenorzendo": false
+      }
+    ]
+  }
+}

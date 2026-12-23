@@ -1,0 +1,53 @@
+{
+  "kategoria": "egyszeru",
+  "elvart": {
+    "partner": {
+      "nev": "Zsinór és Horog Kft.",
+      "azonosito_a_levelbol": null,
+      "bizonytalan": false
+    },
+    "tetelek": [
+      {
+        "eredeti_szoveg": "Kárász monofil 0,30 mm 300 m – 50 tekercs – 3,20 EUR",
+        "cikk_leiras": "Kárász monofil 0,30 mm 300 m",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 50,
+        "egyseg": "tekercs",
+        "egysegar": 3.2,
+        "penznem": "EUR",
+        "szallitasi_datum": "2027-03-01",
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "Vadvíz fonott 0,16 mm sárga – 25 tekercs – 9,90 EUR",
+        "cikk_leiras": "Vadvíz fonott 0,16 mm sárga",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 25,
+        "egyseg": "tekercs",
+        "egysegar": 9.9,
+        "penznem": "EUR",
+        "szallitasi_datum": "2027-03-01",
+        "bizonytalan": false,
+        "megjegyzes": null
+      }
+    ],
+    "nem_ertelmezett_sorok": []
+  },
+  "parositas": {
+    "partnerkod": "P-005",
+    "partner_ellenorzendo": false,
+    "tetelek": [
+      {
+        "cikkszam": "KM-030-300",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "VF-016-S",
+        "jeloltek": [],
+        "ellenorzendo": false
+      }
+    ]
+  }
+}

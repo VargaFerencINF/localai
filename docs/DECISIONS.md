@@ -774,3 +774,23 @@ leave out optional fields. `ResponseNormalizer` repairs these before the schema 
 be repaired becomes null, the original text goes into `megjegyzes` and the row is marked `ellenorzendo`; errors in
 required columns still trigger the repair call. Unknown properties are removed. Spec section 8 is unchanged in
 substance: the output still matches the schema, only fewer emails fail for format slips.
+
+## Switchable AI providers (branch feature/ai-providers)
+
+### D-1201 Cloud providers allowed, local stays the default
+Requested by the owner: `claude_cli` and `claude_api` next to the local model. This lifts the spec rules "no email
+content leaves the server" (section 1) and "cloud LLMs out of scope" (section 14) for these two modes only. The program
+never switches to a paid API on its own. Plan and probe results: `docs/AI_SZOLGALTATO_TERV.md`.
+
+### D-1202 Common order schema
+`shared/order.schema.json` is the output schema of the pre-order rule in every mode. All fields are required and
+nullable, because structured outputs work most reliably that way; "optional" means null. Unit price, currency and
+delivery date were added to the requested schema.
+
+### D-1203 No approval step in the program
+All rows are written to the CSV at once, unclear ones as `ellenorzendo`; approval happens in the downstream web app.
+
+### D-1204 Sample letters
+`scripts/generate-samples.mjs` builds letters from the expected order data, so both always agree. "Két tucat" is
+expected as 24 db and "2x10 cs" as 20 csomag. Tests check schema, codes, partners, mix and that every item is in its
+letter. `samples/real/` is ignored by git and excluded from the test output.

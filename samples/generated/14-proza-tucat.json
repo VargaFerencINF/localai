@@ -1,0 +1,70 @@
+{
+  "kategoria": "folyoszoveg",
+  "elvart": {
+    "partner": {
+      "nev": "Sügérzugoly Bt.",
+      "azonosito_a_levelbol": null,
+      "bizonytalan": false
+    },
+    "tetelek": [
+      {
+        "eredeti_szoveg": "két tucat rácsos feeder kosarat, a 60 grammosat",
+        "cikk_leiras": "rácsos feeder kosár 60 g",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 24,
+        "egyseg": "db",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "fél tucat karfás zöld horgászszéket",
+        "cikk_leiras": "karfás zöld horgászszék",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 6,
+        "egyseg": "db",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "a 0,22-es monofilból, a 150 méteresből harminc tekercset",
+        "cikk_leiras": "monofil 0,22 150 m",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 30,
+        "egyseg": "tekercs",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      }
+    ],
+    "nem_ertelmezett_sorok": []
+  },
+  "parositas": {
+    "partnerkod": "P-012",
+    "partner_ellenorzendo": false,
+    "tetelek": [
+      {
+        "cikkszam": "KO-60",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "SZ-K-Z",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "KM-022-150",
+        "jeloltek": [],
+        "ellenorzendo": false
+      }
+    ]
+  }
+}

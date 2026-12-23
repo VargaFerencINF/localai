@@ -1,0 +1,87 @@
+{
+  "kategoria": "folyoszoveg",
+  "elvart": {
+    "partner": {
+      "nev": "Tóparti Kisbolt és Horgászat",
+      "azonosito_a_levelbol": null,
+      "bizonytalan": false
+    },
+    "tetelek": [
+      {
+        "eredeti_szoveg": "keszeg-fahéj etetőanyagot, az egykilósból, 40 csomaggal",
+        "cikk_leiras": "keszeg-fahéj etetőanyag 1 kg",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 40,
+        "egyseg": "csomag",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": "2027-03-10",
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "fekete halasból a három kilósat 10 csomaggal",
+        "cikk_leiras": "fekete halas 3 kg",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 10,
+        "egyseg": "csomag",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": "2027-03-10",
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "a 2 grammos waggler úszóból legyen 25 darab",
+        "cikk_leiras": "waggler úszó 2 g",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 25,
+        "egyseg": "db",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": "2027-03-10",
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "két darab 50-es merítőfejet",
+        "cikk_leiras": "merítőfej 50",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 2,
+        "egyseg": "db",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": "2027-03-10",
+        "bizonytalan": false,
+        "megjegyzes": null
+      }
+    ],
+    "nem_ertelmezett_sorok": []
+  },
+  "parositas": {
+    "partnerkod": "P-017",
+    "partner_ellenorzendo": false,
+    "tetelek": [
+      {
+        "cikkszam": "EA-FAH-1",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "EA-HAL-3",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "UW-2",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "ME-50",
+        "jeloltek": [],
+        "ellenorzendo": false
+      }
+    ]
+  }
+}

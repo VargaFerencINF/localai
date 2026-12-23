@@ -1,0 +1,70 @@
+{
+  "kategoria": "tovabbitott",
+  "elvart": {
+    "partner": {
+      "nev": "Három Kárász Horgászbolt Kft.",
+      "azonosito_a_levelbol": null,
+      "bizonytalan": false
+    },
+    "tetelek": [
+      {
+        "eredeti_szoveg": "Merítőnyél 2,0 m, 6 db",
+        "cikk_leiras": "Merítőnyél 2,0 m",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 6,
+        "egyseg": "db",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": "2027-02-28",
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "Haltartó szák 2,0 m, 6 db",
+        "cikk_leiras": "Haltartó szák 2,0 m",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 6,
+        "egyseg": "db",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": "2027-02-28",
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "Botzsák 130 cm fekete, 4 db",
+        "cikk_leiras": "Botzsák 130 cm fekete",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 4,
+        "egyseg": "db",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": "2027-02-28",
+        "bizonytalan": false,
+        "megjegyzes": null
+      }
+    ],
+    "nem_ertelmezett_sorok": []
+  },
+  "parositas": {
+    "partnerkod": "P-001",
+    "partner_ellenorzendo": false,
+    "tetelek": [
+      {
+        "cikkszam": "MN-20",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "HT-20",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "BZ-130-F",
+        "jeloltek": [],
+        "ellenorzendo": false
+      }
+    ]
+  }
+}

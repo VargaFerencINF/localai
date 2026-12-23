@@ -1,0 +1,70 @@
+{
+  "kategoria": "elirasos",
+  "elvart": {
+    "partner": {
+      "nev": "Pontyvolgy Horgaszcentrum",
+      "azonosito_a_levelbol": null,
+      "bizonytalan": false
+    },
+    "tetelek": [
+      {
+        "eredeti_szoveg": "bojli eper-hal 20as 1kg 3x5 csomag",
+        "cikk_leiras": "bojli eper-hal 20as 1kg",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 15,
+        "egyseg": "csomag",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "bojli eper-hal 16os 1kg 3x5 csomag",
+        "cikk_leiras": "bojli eper-hal 16os 1kg",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 15,
+        "egyseg": "csomag",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "pellet 6os 20 csom.",
+        "cikk_leiras": "pellet 6os",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 20,
+        "egyseg": "csomag",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      }
+    ],
+    "nem_ertelmezett_sorok": []
+  },
+  "parositas": {
+    "partnerkod": "P-002",
+    "partner_ellenorzendo": false,
+    "tetelek": [
+      {
+        "cikkszam": "BJ-EPR-20",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "BJ-EPR-16",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "PL-6",
+        "jeloltek": [],
+        "ellenorzendo": false
+      }
+    ]
+  }
+}

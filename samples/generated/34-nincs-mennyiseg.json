@@ -1,0 +1,70 @@
+{
+  "kategoria": "hianyos",
+  "elvart": {
+    "partner": {
+      "nev": "Kapásjelző Kereskedés Kft.",
+      "azonosito_a_levelbol": null,
+      "bizonytalan": false
+    },
+    "tetelek": [
+      {
+        "eredeti_szoveg": "Vadvíz pergető bot 2,7 m 5-25 g",
+        "cikk_leiras": "Vadvíz pergető bot 2,7 m 5-25 g",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": null,
+        "egyseg": null,
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": true,
+        "megjegyzes": "A mennyiség nincs megadva."
+      },
+      {
+        "eredeti_szoveg": "Tavi hátsófékes orsó 5000 – 4 db",
+        "cikk_leiras": "Tavi hátsófékes orsó 5000",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 4,
+        "egyseg": "db",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "Fluorocarbon előkezsinór 0,28 mm – amennyit szoktunk",
+        "cikk_leiras": "Fluorocarbon előkezsinór 0,28 mm",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": null,
+        "egyseg": null,
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": true,
+        "megjegyzes": "A mennyiség nincs megadva („amennyit szoktunk”)."
+      }
+    ],
+    "nem_ertelmezett_sorok": []
+  },
+  "parositas": {
+    "partnerkod": "P-007",
+    "partner_ellenorzendo": false,
+    "tetelek": [
+      {
+        "cikkszam": "VP-270-25",
+        "jeloltek": [],
+        "ellenorzendo": true
+      },
+      {
+        "cikkszam": "TO-5000",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "FE-028",
+        "jeloltek": [],
+        "ellenorzendo": true
+      }
+    ]
+  }
+}

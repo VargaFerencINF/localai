@@ -1,0 +1,53 @@
+{
+  "kategoria": "folyoszoveg",
+  "elvart": {
+    "partner": {
+      "nev": "Vén Tiszavirág Horgászbolt",
+      "azonosito_a_levelbol": null,
+      "bizonytalan": false
+    },
+    "tetelek": [
+      {
+        "eredeti_szoveg": "tíz darab teleszkópos botot a 4 méteresből",
+        "cikk_leiras": "teleszkópos bot 4 méteres",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 10,
+        "egyseg": "db",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "húsz csomag feeder horgot 10-es méretben",
+        "cikk_leiras": "feeder horog 10-es méret",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 20,
+        "egyseg": "csomag",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      }
+    ],
+    "nem_ertelmezett_sorok": []
+  },
+  "parositas": {
+    "partnerkod": "P-009",
+    "partner_ellenorzendo": false,
+    "tetelek": [
+      {
+        "cikkszam": "TB-400",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "HF-10",
+        "jeloltek": [],
+        "ellenorzendo": false
+      }
+    ]
+  }
+}

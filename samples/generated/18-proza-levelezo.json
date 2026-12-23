@@ -1,0 +1,53 @@
+{
+  "kategoria": "folyoszoveg",
+  "elvart": {
+    "partner": {
+      "nev": "Csendes Part Bt.",
+      "azonosito_a_levelbol": null,
+      "bizonytalan": false
+    },
+    "tetelek": [
+      {
+        "eredeti_szoveg": "6 db fejlámpa kell, a 200 lumenes",
+        "cikk_leiras": "fejlámpa 200 lumen",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 6,
+        "egyseg": "db",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "a zöld fonottból a 0,10-esből 8 tekercs",
+        "cikk_leiras": "zöld fonott zsinór 0,10",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 8,
+        "egyseg": "tekercs",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      }
+    ],
+    "nem_ertelmezett_sorok": []
+  },
+  "parositas": {
+    "partnerkod": "P-023",
+    "partner_ellenorzendo": false,
+    "tetelek": [
+      {
+        "cikkszam": "FL-200",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "VF-010-Z",
+        "jeloltek": [],
+        "ellenorzendo": false
+      }
+    ]
+  }
+}

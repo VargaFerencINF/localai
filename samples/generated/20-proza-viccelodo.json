@@ -1,0 +1,70 @@
+{
+  "kategoria": "folyoszoveg",
+  "elvart": {
+    "partner": {
+      "nev": "Feederes Fater Kft.",
+      "azonosito_a_levelbol": null,
+      "bizonytalan": false
+    },
+    "tetelek": [
+      {
+        "eredeti_szoveg": "5 darab Nádas Feeder botot, 3,3 méter, 80 gramm",
+        "cikk_leiras": "Nádas Feeder bot 3,3 m 80 g",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 5,
+        "egyseg": "db",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "tíz doboz sárga waftert, nyolcas méretben",
+        "cikk_leiras": "sárga wafter 8 mm",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 10,
+        "egyseg": "doboz",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "egy darab 2,2-es ernyőt",
+        "cikk_leiras": "ernyő 2,2 m",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 1,
+        "egyseg": "db",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      }
+    ],
+    "nem_ertelmezett_sorok": []
+  },
+  "parositas": {
+    "partnerkod": "P-024",
+    "partner_ellenorzendo": false,
+    "tetelek": [
+      {
+        "cikkszam": "NF-330-80",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "WP-08-S",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "ER-22",
+        "jeloltek": [],
+        "ellenorzendo": false
+      }
+    ]
+  }
+}

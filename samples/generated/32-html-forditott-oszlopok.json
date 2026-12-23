@@ -1,0 +1,70 @@
+{
+  "kategoria": "tablazatos",
+  "elvart": {
+    "partner": {
+      "nev": "Pecások Boltja Ürgehát Kft.",
+      "azonosito_a_levelbol": null,
+      "bizonytalan": false
+    },
+    "tetelek": [
+      {
+        "eredeti_szoveg": "8 | Tavi teleszkópos bot 6,0 m |",
+        "cikk_leiras": "Tavi teleszkópos bot 6,0 m",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 8,
+        "egyseg": "db",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "8 | Vadvíz elsőfékes orsó 1000 | piros dobozost, ha van",
+        "cikk_leiras": "Vadvíz elsőfékes orsó 1000",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 8,
+        "egyseg": "db",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": "piros dobozost, ha van"
+      },
+      {
+        "eredeti_szoveg": "30 | Tavi waggler úszó 6 g |",
+        "cikk_leiras": "Tavi waggler úszó 6 g",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 30,
+        "egyseg": "db",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      }
+    ],
+    "nem_ertelmezett_sorok": []
+  },
+  "parositas": {
+    "partnerkod": "P-013",
+    "partner_ellenorzendo": false,
+    "tetelek": [
+      {
+        "cikkszam": "TB-600",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "VO-1000",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "UW-6",
+        "jeloltek": [],
+        "ellenorzendo": false
+      }
+    ]
+  }
+}

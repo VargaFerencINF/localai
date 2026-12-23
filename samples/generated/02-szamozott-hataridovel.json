@@ -1,0 +1,87 @@
+{
+  "kategoria": "egyszeru",
+  "elvart": {
+    "partner": {
+      "nev": "Bíbor Busa Bt.",
+      "azonosito_a_levelbol": null,
+      "bizonytalan": false
+    },
+    "tetelek": [
+      {
+        "eredeti_szoveg": "Csalogató etetőanyag ponty-vanília 1 kg, 60 csomag",
+        "cikk_leiras": "Csalogató etetőanyag ponty-vanília 1 kg",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 60,
+        "egyseg": "csomag",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": "2027-02-15",
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "Csalogató etetőanyag ponty-eper 1 kg, 60 csomag",
+        "cikk_leiras": "Csalogató etetőanyag ponty-eper 1 kg",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 60,
+        "egyseg": "csomag",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": "2027-02-15",
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "Csalogató etetőanyag method mix 3 kg, 20 csomag",
+        "cikk_leiras": "Csalogató etetőanyag method mix 3 kg",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 20,
+        "egyseg": "csomag",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": "2027-02-15",
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "halas pellet 4 mm 800 g, 30 csomag",
+        "cikk_leiras": "halas pellet 4 mm 800 g",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 30,
+        "egyseg": "csomag",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": "2027-02-15",
+        "bizonytalan": false,
+        "megjegyzes": null
+      }
+    ],
+    "nem_ertelmezett_sorok": []
+  },
+  "parositas": {
+    "partnerkod": "P-004",
+    "partner_ellenorzendo": false,
+    "tetelek": [
+      {
+        "cikkszam": "EA-VAN-1",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "EA-EPR-1",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "EA-MIX-3",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "PL-4",
+        "jeloltek": [],
+        "ellenorzendo": false
+      }
+    ]
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "kategoria": "tovabbitott",
+  "elvart": {
+    "partner": {
+      "nev": "Lomha Harcsa Horgászáruház Kft.",
+      "azonosito_a_levelbol": null,
+      "bizonytalan": false
+    },
+    "tetelek": [
+      {
+        "eredeti_szoveg": "12 db Nádas Feeder bot 3,0 m 80 g",
+        "cikk_leiras": "Nádas Feeder bot 3,0 m 80 g",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 12,
+        "egyseg": "db",
+        "egysegar": 13900,
+        "penznem": "HUF",
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "12 db Tavi hátsófékes orsó 3000",
+        "cikk_leiras": "Tavi hátsófékes orsó 3000",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 12,
+        "egyseg": "db",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      }
+    ],
+    "nem_ertelmezett_sorok": []
+  },
+  "parositas": {
+    "partnerkod": "P-006",
+    "partner_ellenorzendo": false,
+    "tetelek": [
+      {
+        "cikkszam": "NF-300-80",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "TO-3000",
+        "jeloltek": [],
+        "ellenorzendo": false
+      }
+    ]
+  }
+}

@@ -1,0 +1,104 @@
+{
+  "kategoria": "egyszeru",
+  "elvart": {
+    "partner": {
+      "nev": "Úszó-Ker Horgászcikk Kft.",
+      "azonosito_a_levelbol": null,
+      "bizonytalan": false
+    },
+    "tetelek": [
+      {
+        "eredeti_szoveg": "Gömbólom 20 g: 30 csomag",
+        "cikk_leiras": "Gömbólom 20 g",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 30,
+        "egyseg": "csomag",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "Körteólom 60 g: 20 csomag",
+        "cikk_leiras": "Körteólom 60 g",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 20,
+        "egyseg": "csomag",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "Tavi waggler úszó 4 g: 40 db",
+        "cikk_leiras": "Tavi waggler úszó 4 g",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 40,
+        "egyseg": "db",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "Tavi keszegező úszó 1,5 g: 40 db",
+        "cikk_leiras": "Tavi keszegező úszó 1,5 g",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 40,
+        "egyseg": "db",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      },
+      {
+        "eredeti_szoveg": "Gumiütköző S: 50 csomag",
+        "cikk_leiras": "Gumiütköző S",
+        "cikkszam_a_levelbol": null,
+        "mennyiseg": 50,
+        "egyseg": "csomag",
+        "egysegar": null,
+        "penznem": null,
+        "szallitasi_datum": null,
+        "bizonytalan": false,
+        "megjegyzes": null
+      }
+    ],
+    "nem_ertelmezett_sorok": []
+  },
+  "parositas": {
+    "partnerkod": "P-014",
+    "partner_ellenorzendo": false,
+    "tetelek": [
+      {
+        "cikkszam": "OG-20",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "OK-60",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "UW-4",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "UB-15",
+        "jeloltek": [],
+        "ellenorzendo": false
+      },
+      {
+        "cikkszam": "GU-S",
+        "jeloltek": [],
+        "ellenorzendo": false
+      }
+    ]
+  }
+}
