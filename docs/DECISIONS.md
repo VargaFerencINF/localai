@@ -813,3 +813,7 @@ Usage limit, sign-in, credit and budget errors pause the whole queue without usi
 provider; a known end survives a restart, the others are tried once more after a restart, a settings change or
 "Folytatás most". The planned `order_lines` table was dropped: `jobs.parsed_rows` already holds the rows and there is
 no approval step. `llm_calls` stores tokens, cost and duration of every call, never content.
+
+### D-1208 YamlDotNet 18.1.2
+Updated from 18.1.0 because of GHSA-r5w3-c3gf-w53h (high severity, NuGet audit stops the build). The released v1.3.0
+still contains 18.1.0; YAML is only read from the local rules folder.
