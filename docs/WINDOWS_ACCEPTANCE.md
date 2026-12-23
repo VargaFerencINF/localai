@@ -200,3 +200,8 @@ Valódi Thunderbirddel, valódi helyi modellel, a v1.0.0 telepítővel.
       felmegy, a kártya „qwen3.5:9b … processzoron fut”; a videókártya-érték megjelenik vagy „nem mérhető”.
 - [ ] Egy feldolgozott levél részleteinél: modell, token/mp, tokenek.
 
+
+## Következő kiadás: új kinézet
+
+- [ ] A program ablakában (Edge) a Megjelenés menüben mind az öt színstílus vált, és újraindítás után megmarad.
+- [ ] Thunderbirdben a bővítmény beállítási oldala az új kinézettel jelenik meg, a színstílus itt is választható.

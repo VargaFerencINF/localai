@@ -824,3 +824,10 @@ One .zip (`csomag.json`, `rules/...`, read-only `attekintes/...`) from the Szab�
 package is written. A rule folder in the package replaces the live folder, other rules stay. `enabled`, `output.mode`
 and `output.file` of an existing rule are operator settings and are kept. Before every import and restore the current
 state is saved to `data/prompt-mentesek` (last 30); a restore puts back exactly the saved state.
+
+### D-1210 New look, five colour styles, shared by the exe and the add-on
+`addon/ui` (theme.css, theme.js, font) is the only copy; the exe embeds the same files. Styles: Tó, Nádas, Alkony,
+Rézorsó, Kavics, each light and dark (system setting by default). The choice is kept in the browser's localStorage,
+separately in the program window and in Thunderbird. Font: Atkinson Hyperlegible Next (SIL OFL 1.1, embedded, no
+network), chosen because 0/O and 1/l/I differ clearly in article codes. A test checks WCAG AA contrast in every style.
+The Áttekintés cards became one line in the order a letter passes them. The add-on was changed on the owner's request.

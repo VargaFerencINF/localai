@@ -126,4 +126,6 @@ $('rescan').addEventListener('click', async () => {
   await renderHistory();
 });
 
+$('style').append(window.EfTheme.picker());
+
 render().catch((error) => setStatus($('test-result'), `Hiba a beállítások betöltésekor: ${error.message}`, 'error'));

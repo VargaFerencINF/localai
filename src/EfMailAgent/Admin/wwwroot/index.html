@@ -5,7 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>EfMailAgent admin</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="theme.css">
   <link rel="stylesheet" href="app.css">
+  <script src="theme.js"></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -33,15 +35,16 @@
         </div>
       </div>
       <nav>
-        <a href="#/attekintes" data-page="attekintes">Áttekintés</a>
-        <a href="#/szabalyok" data-page="szabalyok">Szabályok</a>
-        <a href="#/tesztkonzol" data-page="tesztkonzol">Tesztkonzol</a>
-        <a href="#/teljesitmeny" data-page="teljesitmeny">Teljesítmény</a>
-        <a href="#/beallitasok" data-page="beallitasok">Beállítások</a>
-        <a href="#/naplo" data-page="naplo">Napló</a>
+        <a href="#/attekintes" data-page="attekintes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>Áttekintés</a>
+        <a href="#/szabalyok" data-page="szabalyok"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M3.5 6l1.2 1.2L7 5M3.5 12l1.2 1.2L7 11M3.5 18l1.2 1.2L7 17"/></svg>Szabályok</a>
+        <a href="#/tesztkonzol" data-page="tesztkonzol"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3"/><path d="M7.5 15h9"/></svg>Tesztkonzol</a>
+        <a href="#/teljesitmeny" data-page="teljesitmeny"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18a8.5 8.5 0 1 1 16 0"/><path d="M12 15l4-5"/></svg>Teljesítmény</a>
+        <a href="#/beallitasok" data-page="beallitasok"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Beállítások</a>
+        <a href="#/naplo" data-page="naplo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M9.5 11h6M9.5 15h6"/></svg>Napló</a>
       </nav>
-      <button id="quit" type="button" class="ghost" hidden title="A program leáll; a szolgáltatásként telepített példányt nem érinti">Kilépés a programból</button>
-      <button id="logout" type="button" class="ghost">Kijelentkezés</button>
+      <button id="style" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3s6.5 7 6.5 11.5a6.5 6.5 0 0 1-13 0C5.5 10 12 3 12 3z"/><path d="M9 15a3 3 0 0 0 3 3"/></svg>Megjelenés</button>
+      <button id="quit" type="button" class="ghost" hidden title="A program leáll; a szolgáltatásként telepített példányt nem érinti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9"/><path d="M6.5 6.5a8 8 0 1 0 11 0"/></svg>Kilépés a programból</button>
+      <button id="logout" type="button" class="ghost"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H5v16h5"/><path d="M14 8l4 4-4 4M18 12H9"/></svg>Kijelentkezés</button>
     </aside>
     <main id="page" class="content" tabindex="-1"></main>
   </div>
@@ -62,6 +65,10 @@
         Amíg a program nem fut, a beérkező levelek nem kerülnek feldolgozásra (a Thunderbird bővítmény később pótolja őket).</p>
     </div>
   </div>
+  <dialog id="style-dialog" class="style-dialog" aria-labelledby="style-title">
+    <div class="row"><h2 id="style-title">Megjelenés</h2><span class="spacer"></span><button id="style-close" type="button">Bezárás</button></div>
+    <div id="style-body"></div>
+  </dialog>
   <div id="toasts" class="toasts" aria-live="polite"></div>
 </body>
 </html>

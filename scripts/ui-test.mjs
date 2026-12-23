@@ -729,6 +729,30 @@ try {
     });
   }
 
+  await check('Megjelenés: öt színstílus, azonnal vált, és újratöltés után is megmarad', async () => {
+    await go(page, '#/attekintes');
+    await page.click('#style');
+    const samples = page.locator('#style-dialog input[name="ef-theme"]');
+    assert((await samples.count()) === 5, 'nem öt színstílus választható');
+    const colours = new Set();
+    for (let i = 0; i < 5; i++) {
+      await samples.nth(i).check({ force: true });
+      colours.add(await page.evaluate(() => getComputedStyle(document.querySelector('.sidebar')).backgroundColor));
+      await page.waitForTimeout(150);
+      await page.click('#style-close');
+      await shot(page, `14-stilus-${await samples.nth(i).getAttribute('value')}`);
+      await page.click('#style');
+    }
+    await shot(page, '14-stilus-valaszto');
+    assert(colours.size === 5, `nem mind az öt stílus más színű: ${[...colours].join(', ')}`);
+    await page.locator('#style-dialog input[value="dark"]').check({ force: true });
+    await page.click('#style-close');
+    await page.reload();
+    await page.waitForSelector('#app:not([hidden])');
+    assert((await page.evaluate(() => `${document.documentElement.dataset.theme} ${document.documentElement.dataset.mode}`)) === 'kavics dark', 'a választás nem maradt meg');
+    assert(await page.evaluate(async () => { await document.fonts.ready; return document.fonts.check('16px "Atkinson Hyperlegible Next"', 'őű') && [...document.fonts].some((f) => f.status === 'loaded'); }), 'a betűtípus nem töltődött be');
+  });
+
   await section('13. Kijelentkezés és kilépés');
   await check('kijelentkezés után a belső oldalak nem érhetők el', async () => {
     await page.click('#logout');

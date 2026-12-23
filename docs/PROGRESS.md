@@ -419,3 +419,6 @@
 ## AI providers, step 3: prompt package (2026-12-23)
 - Export, preview, import and restore in the admin UI and on the command line; 561 C# tests, 54 UI checks green.
 - Next: step 4, `claude_cli`.
+
+## New look with five colour styles (2026-12-23)
+- Admin UI and add-on options page restyled, style picker in both. Not checked: real Thunderbird and Edge on Windows.

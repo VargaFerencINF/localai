@@ -139,6 +139,10 @@ $('login-form').addEventListener('submit', async (event) => {
   }
 });
 
+$('style-body').append(window.EfTheme.picker());
+$('style').addEventListener('click', () => $('style-dialog').showModal());
+$('style-close').addEventListener('click', () => $('style-dialog').close());
+
 $('quit').addEventListener('click', async () => {
   if (!confirmLeave()) return;
   if (!confirm('Kilépsz az EfMailAgentből? A program leáll, és amíg újra el nem indítod, a beérkező levelek nem kerülnek feldolgozásra.')) return;
@@ -195,6 +199,7 @@ function route() {
   const [name, ...rest] = (location.hash.replace(/^#\/?/, '').split('?')[0] || 'attekintes').split('/');
   const page = PAGES[name] ? name : 'attekintes';
   for (const link of document.querySelectorAll('.sidebar nav a')) link.classList.toggle('active', link.dataset.page === page);
+  document.querySelector('.sidebar nav a.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   const container = $('page');
   container.textContent = '';
   PAGES[page](container, rest.map(decodeURIComponent)).catch((error) => {
@@ -217,7 +222,7 @@ window.addEventListener('beforeunload', (event) => { if (hasUnsavedChanges()) ev
 async function renderOverview(container, args) {
   const params = new URLSearchParams(location.hash.split('?')[1] ?? '');
   let filter = params.get('allapot') ?? args[0] ?? '';
-  const cards = el('div', { class: 'grid-cards' });
+  const cards = el('div', { class: 'grid-cards route', 'aria-label': 'A levelek útja a programban' });
   const chips = el('div', { class: 'chips' });
   const table = el('div');
   const banner = el('div');
@@ -259,15 +264,20 @@ async function renderOverview(container, args) {
     }
     cards.textContent = '';
     const llmState = overview.llm.reachable ? 'ok' : 'error';
+    const review = overview.counts.needs_review ?? 0;
+    const queue = statCard('Várósor', overview.llm.pause ? 'error' : overview.queueLength > 0 ? 'warn' : 'ok', overview.queueLength ? `${overview.queueLength} feladat` : 'üres',
+      overview.llm.pause ? 'A feldolgozás szünetel.' : overview.llm.outage ? 'A feldolgozás szünetel, amíg az AI nem érhető el.' : overview.queueLength ? 'várakozik vagy fut' : 'Nincs várakozó levél.');
+    queue.classList.toggle('busy', overview.queueLength > 0 && overview.llm.reachable && !overview.llm.pause && !overview.llm.outage);
+    // In the order a letter passes them.
     cards.append(
-      statCard('AI (LLM)', llmState, overview.llm.reachable ? 'elérhető' : 'nem érhető el',
-        `${overview.llm.provider}${overview.llm.model ? ` · ${overview.llm.model}` : ''}${overview.llm.error ? ` · ${overview.llm.error}` : ''}`),
-      statCard('Sor', overview.queueLength > 0 ? 'warn' : 'ok', `${overview.queueLength} feladat`, overview.llm.outage ? 'A feldolgozás szünetel, amíg az AI nem érhető el.' : 'várakozik vagy fut'),
+      statCard('Thunderbird bővítmény', overview.addon.ok ? 'ok' : 'warn', overview.addon.ok ? 'rendben' : 'telepítendő', addonDetail(overview.addon)),
       statCard('Szabályok', overview.rules.invalid.length ? 'error' : 'ok', `${overview.rules.enabled} bekapcsolva`,
-        `${overview.rules.valid} érvényes${overview.rules.invalid.length ? `, hibás: ${overview.rules.invalid.join(', ')}` : ''} · verzió ${overview.rules.version}`),
-      statCard('Thunderbird add-on', overview.addon.ok ? 'ok' : 'warn', overview.addon.ok ? 'rendben' : 'nincs telepítve / javítandó', addonDetail(overview.addon)),
-      statCard('Ellenőrzendő', (overview.counts.needs_review ?? 0) > 0 ? 'warn' : 'ok', `${overview.counts.needs_review ?? 0} feladat`,
-        el('a', { href: '#/attekintes?allapot=needs_review', onclick: () => { filter = 'needs_review'; } }, 'Ellenőrzendők megnyitása')));
+        overview.rules.invalid.length ? `Hibás: ${overview.rules.invalid.join(', ')}` : `${overview.rules.valid} érvényes szabály`),
+      queue,
+      statCard('AI', llmState, overview.llm.reachable ? 'elérhető' : 'nem érhető el',
+        [overview.llm.provider, overview.llm.model, overview.llm.error].filter(Boolean).join(', ')),
+      statCard('Ellenőrzendő', review > 0 ? 'warn' : 'ok', review ? `${review} feladat` : 'nincs',
+        review ? el('a', { href: '#/attekintes?allapot=needs_review', onclick: () => { filter = 'needs_review'; } }, 'Ellenőrzendők megnyitása') : 'Minden levél egyértelmű volt.'));
     drawChips(overview.counts);
     // Keep the keyboard focus on the same job when the list is redrawn (auto refresh every 10 s).
     const focusedId = document.activeElement?.closest?.('#page tr[data-id]')?.dataset.id;
@@ -319,9 +329,8 @@ function addonDetail(addon) {
   const parts = [];
   if (addon.installations?.length) parts.push(addon.installations.map((i) => `Thunderbird ${i.version ?? '?'}${i.entry ? '' : ' (nincs bejegyzés)'}`).join(', '));
   else parts.push('Thunderbird nem található');
-  if (addon.bundledVersion) parts.push(`add-on ${addon.installedVersion ?? '–'} / ${addon.bundledVersion}`);
-  if (addon.mode) parts.push(`mód: ${addon.mode}`);
-  return parts.join(' · ');
+  if (addon.installedVersion) parts.push(`bővítmény ${addon.installedVersion}${addon.bundledVersion && addon.bundledVersion !== addon.installedVersion ? `, frissíthető erre: ${addon.bundledVersion}` : ''}`);
+  return parts.join(', ');
 }
 
 // ---------- job drawer ----------
