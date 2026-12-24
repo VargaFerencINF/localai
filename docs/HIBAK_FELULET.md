@@ -1,5 +1,7 @@
 # Hibák a kezelőfelületen (1.7.0)
 
+> **Állapot (1.8.0): mind a 37 hiba javítva.** A gyanúk közül a világidő szerinti „Ma” érték és a mentés közbeni gépelés is javítva.
+
 Átnézve: 2026. 12. 24., a szimulált (mock) AI-szolgáltatóval, valódi böngészőben.
 
 **Összesen 37 hiba: 4 súlyos, 19 közepes, 14 kicsi.** Mindegyiket előidéztük. Ahol a hibához lassú vagy megszakadt kapcsolat kellett, azt a böngészőben szimuláltuk; ezt külön jelezzük.

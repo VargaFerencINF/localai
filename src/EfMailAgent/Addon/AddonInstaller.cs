@@ -171,7 +171,7 @@ public sealed class AddonInstaller(
 
         if (File.Exists(StatePath))
             File.Delete(StatePath);
-        messages.Add("Az add-on a Thunderbird profilban a következő indítás után is megmaradhat, de már nem kötelező; " +
+        messages.Add("A bővítmény a Thunderbird profilban a következő indítás után is megmaradhat, de már nem kötelező; " +
                      "a Kiegészítők kezelőjében eltávolítható. A változás a Thunderbird újraindítása után érvényes.");
         return new AddonOperationResult(exitCode, messages);
     }
@@ -239,11 +239,11 @@ public sealed class AddonInstaller(
                 return new AddonOperationResult(AddonExitCodes.Ok, ["A Thunderbird nem található."]);
             }
             if (status.Ok)
-                return new AddonOperationResult(AddonExitCodes.Ok, ["Az add-on telepítése rendben van."]);
+                return new AddonOperationResult(AddonExitCodes.Ok, ["A bővítmény telepítése rendben van."]);
 
             var reasons = string.Join(", ", status.Installations.Where(i => !i.Ok).Select(Describe)
                 .Append(status.InstalledXpi?.Version != status.Bundled.Version ? "az XPI verziója eltér" : null).OfType<string>());
-            _logger.LogWarning("Az add-on policy bejegyzése hiányzik vagy elavult ({Reasons}), javítás következik.", reasons);
+            _logger.LogWarning("A bővítmény policy bejegyzése hiányzik vagy elavult ({Reasons}), javítás következik.", reasons);
             var result = InstallPolicy(status.Bundled, [], requireElevation: false);
             foreach (var message in result.Messages)
                 _logger.Log(result.Success ? LogLevel.Information : LogLevel.Warning, "Add-on önjavítás: {Message}", message);
@@ -251,7 +251,7 @@ public sealed class AddonInstaller(
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Az add-on önjavítása nem sikerült.");
+            _logger.LogWarning(ex, "A bővítmény önjavítása nem sikerült.");
             return new AddonOperationResult(AddonExitCodes.AddonError, [ex.Message]);
         }
     }
@@ -311,8 +311,8 @@ public sealed class AddonInstaller(
         }
 
         messages.Add(locator.IsRunning()
-            ? "A Thunderbird most fut: indítsd újra, hogy az add-on települjön és megkapja a beállításokat."
-            : "A Thunderbird következő indításakor az add-on automatikusan települ és beállítódik.");
+            ? "A Thunderbird most fut: indítsd újra, hogy a bővítmény települjön és megkapja a beállításokat."
+            : "A Thunderbird következő indításakor a bővítmény automatikusan települ és beállítódik.");
         return new AddonOperationResult(AddonExitCodes.Ok, messages);
     }
 
@@ -339,7 +339,7 @@ public sealed class AddonInstaller(
             return new AddonOperationResult(AddonExitCodes.AddonError, [.. messages, $"Írási hiba: {ex.Message}"]);
         }
 
-        messages.Add("Profil módban a Thunderbird indításkor megkérdezi, engedélyezed-e az add-ont. A szerver címét és a tokent az add-on beállításainál kell megadni:");
+        messages.Add("Profil módban a Thunderbird indításkor megkérdezi, engedélyezed-e a bővítményt. A szerver címét és a tokent a bővítmény beállításainál kell megadni:");
         messages.Add($"  Szerver: {ServerUrl}   Token: EfMailAgent print-token");
         messages.Add(locator.IsRunning() ? "A Thunderbird most fut: indítsd újra." : "A Thunderbird következő indításakor jelenik meg.");
         return new AddonOperationResult(AddonExitCodes.Ok, messages);
@@ -359,7 +359,7 @@ public sealed class AddonInstaller(
     private AddonPackage LoadPackage(string? xpiPath)
     {
         var path = xpiPath ?? bundledXpiPath ?? AddonPackage.FindBundled()
-            ?? throw new AddonException("Nem található az add-on csomag (efmailagent.xpi az exe mellett). Add meg: --xpi <útvonal>");
+            ?? throw new AddonException("Nem található a bővítmény csomag (efmailagent.xpi az exe mellett). Add meg: --xpi <útvonal>");
         if (!File.Exists(path))
             throw new AddonException($"Az XPI nem található: {path}");
         var package = AddonPackage.Read(path);

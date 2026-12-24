@@ -1,5 +1,36 @@
 # EfMailAgent kiadási megjegyzések
 
+## 1.8.0 (2026-12-24)
+
+**Hibajavító kiadás.** Az átvizsgálás 62 hibát talált, mindet javítottuk. A részletes listák: `docs/HIBAK_KOD.md` és
+`docs/HIBAK_FELULET.md`. **Ajánlott frissíteni:** az 1.4.0–1.7.0 verziók több esetben rossz adatot is „ok” jelöléssel
+írtak ki. Ezért ott az „ok” sorokat is érdemes átnézni.
+
+**Mostantól több sor lesz „ellenőrzendő”,** mert a program kétes esetben nem dönt helyetted:
+
+- a partner neve csak részben egyezik a törzzsel, vagy a kód és a név mást mond,
+- a leírás (szín, íz, méret, fajta) nem illik a megadott cikkszámhoz,
+- más egységben rendelték, mint ahogy a cikk a törzsben szerepel,
+- a szám kétféleképpen olvasható („1.000 db”), vagy a dátum mellett más is áll („12 óráig”),
+- a levél túl hosszú volt, és a vége kimaradt.
+
+**Nem vesznek el rendelések:**
+
+- A csak mellékletet tartalmazó levél „ellenőrzendő” lesz; eddig nyomtalanul kimaradt.
+- A több részből álló levél minden része bekerül. Egy olvashatatlan levél nem akasztja meg a többit.
+- Betelt lemeznél vagy áramszünetnél a CSV-be vagy minden sor bekerül, vagy egy sem.
+- Új gomb a megnyitott levélnél: **Sorok újbóli kiírása**, ha a sorokat kitörölted a CSV-ből.
+
+**Felület:**
+
+- Nem mentett módosításnál mindenhol kérdez, és lejárt belépés után is megmarad a félbehagyott szöveg.
+- Ha a program leáll, a felület piros sávban jelzi. A kikapcsolt tartalék szolgáltató kikapcsolva marad.
+- 50 levél fölött a régebbiek is betölthetők. A panel követi a feldolgozást, és nem kerekíti az árakat.
+- Magyar hibaüzenetek, jobb billentyűzetes és telefonos használat.
+
+**Ha a telepítőben külön Windows-fiókot adtál meg:** a jelszó az 1.7.0-ig olvashatóan bekerült a telepítési naplóba.
+Töröld a `Setup Log*.txt` fájlokat a `%TEMP%` mappából, és cseréld le a jelszót.
+
 ## 1.7.0 (2026-12-24)
 
 - **Teljesen új kinézet**, a programban és a Thunderbird-bővítmény beállításainál is. Az oldalsáv helyett egyszerű felső

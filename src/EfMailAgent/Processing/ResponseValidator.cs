@@ -57,7 +57,7 @@ public static partial class ResponseValidator
         }
         catch (JsonException ex)
         {
-            return ValidationOutcome.Invalid($"A válasz nem érvényes JSON: {ex.Message}");
+            return ValidationOutcome.Invalid($"A válasz nem érvényes JSON (hiba a(z) {ex.LineNumber + 1}. sorban).");
         }
 
         try

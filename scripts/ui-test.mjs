@@ -207,7 +207,9 @@ function answerDialogs(page) {
   page.on('dialog', async (dialog) => {
     const next = dialogAnswers.shift();
     page.lastDialog = dialog.message();
-    if (next === undefined) await dialog.dismiss();
+    // Leaving a page with unsaved changes is confirmed, unless a check wants to see the question itself.
+    if (next === undefined && dialog.message().includes('nincsenek mentve')) await dialog.accept();
+    else if (next === undefined) await dialog.dismiss();
     else if (next === false) await dialog.dismiss();
     else await dialog.accept(next === true ? undefined : next);
   });
@@ -346,7 +348,7 @@ try {
   });
   await check('mentés: azonnal érvényes, újraindítás nélkül', async () => {
     await page.click('button.primary:has-text("Mentés")');
-    await until(async () => (await page.textContent('#page')).includes('Mentve az appsettings.json-ba'), 'nincs mentés visszajelzés');
+    await until(async () => (await page.textContent('#page')).includes('Azonnal érvényes'), 'nincs mentés visszajelzés');
     await shot(page, '03-beallitasok');
   });
   await check('a várakozó levél az AI beállítása után magától feldolgozódik', async () => {
@@ -868,7 +870,6 @@ try {
     await page.fill('#set-mistral-budget', '');
     await page.click('.save-bar button.primary');
     await until(async () => (await page.textContent('.save-bar')).includes('költségplafon'), 'nincs figyelmeztetés');
-    dialogAnswers.push(true);
     await go(page, '#/attekintes');
     await page.waitForSelector('.overview-header');
   });
@@ -899,7 +900,6 @@ try {
     assert(calls === 1 && !(await page.isVisible('#llm-wait')) && await page.isEnabled('#test-llm'), 'a régi próba nyoma látszik');
     assert(!(await page.textContent('#provider-section')).includes('Kapcsolat rendben'), 'a régi eredmény az új csempénél látszik');
     await page.unroute('**/admin/api/settings/test-llm');
-    dialogAnswers.push(true);
     await go(page, '#/szabalyok');
   });
   await check('lejárt belépés: megmondja az okot, és belépés után megvan a félbehagyott szöveg', async () => {
@@ -921,7 +921,6 @@ try {
     await page.keyboard.press('Escape');
     await page.keyboard.press('Tab');
     assert(await page.evaluate(() => document.activeElement?.tagName === 'BUTTON'), 'a kurzor a szövegben maradt');
-    dialogAnswers.push(true);
     await go(page, '#/tesztkonzol');
   });
   await check('Tesztkonzol: az üres mintasor nem írja felül a beírt levelet', async () => {
@@ -962,14 +961,14 @@ try {
       const response = await route.fetch();
       const json = await response.json();
       json.counts.done = (json.counts.done ?? 0) + 70;
-      await route.fulfill({ response, json });
+      await route.fulfill({ response, json }).catch(() => {}); // the route may be removed meanwhile
     });
     await page.click('.overview-header button');
     await page.waitForSelector('text=levél látszik');
     const more = page.waitForRequest((r) => r.url().includes('limit=150'));
     await page.click('text=Továbbiak betöltése');
     await more;
-    await page.unroute('**/admin/api/overview');
+    await page.unroute('**/admin/api/overview', { behavior: 'ignoreErrors' }).catch(() => {});
   });
 
   await section('14. Kijelentkezés és kilépés');

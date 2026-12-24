@@ -81,7 +81,7 @@ public static class ApiHost
                 {
                     Title = "EfMailAgent API",
                     Version = VersionInfo.Current,
-                    Description = "Helyi API a Thunderbird add-on számára. Minden /api/* hívás az X-EfMailAgent-Token fejlécet igényli.",
+                    Description = "Helyi API a Thunderbird-bővítmény számára. Minden /api/* hívás az X-EfMailAgent-Token fejlécet igényli.",
                 };
                 document.Components ??= new OpenApiComponents();
                 document.Components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>();

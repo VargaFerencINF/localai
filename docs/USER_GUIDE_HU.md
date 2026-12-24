@@ -234,7 +234,7 @@ Szabályok:
 | `number` | szám (tizedes is) | tizedesvesszővel, pl. `12,5` |
 | `integer` | egész szám | `12` |
 | `date` | dátum | `2026-12-01` |
-| `boolean` | igen/nem | `true` / `false` |
+| `boolean` | igen/nem | `igen` / `nem` |
 | `enum` | csak a `values` listában szereplő érték | pl. `csere` |
 
 `required: true`: a mezőnek mindig ki kell töltve lennie; ha üres, a sor „ellenőrzendő” lesz.
@@ -345,6 +345,16 @@ feldolgozás.** Egy levélre kattintva a rendelés tételeit látod, a nem egyé
 |---|---|
 | `ok` | Minden kötelező mező ki van töltve, és a tétel egyértelmű |
 | `ellenorzendo` | Hiányzik egy kötelező adat, bizonytalan a tétel, vagy nincs egyértelmű cikk vagy partner. Az okot az `ellenorzes_oka` írja. **Ember nézze meg.** |
+
+Gyakori okok az `ellenorzendo` soroknál: a partner neve csak részben egyezik a törzzsel; a cikkszám és a leírás mást mond;
+más egységben rendelték, mint ahogy a cikk a törzsben szerepel; a szám kétféleképpen olvasható („1.000”); a dátum mellett
+más is állt („12 óráig”); a levél túl hosszú volt, és a vége kimaradt.
+
+**Csak mellékletet tartalmazó levél:** a program a mellékletet nem olvassa, ezért a levél „ellenőrzendő” lesz, és kiírja a
+melléklet nevét. CSV-sor nem készül belőle.
+
+**Újrafuttatás és újbóli kiírás:** ha egy levél sorai már a CSV-ben vannak, az **Újrafuttatás** nem írja ki őket még
+egyszer. Ha kitörölted őket a fájlból, és újra kellenek, nyisd meg a levelet, és válaszd a **Sorok újbóli kiírása** gombot.
 
 | Levél (feladat) állapota | Thunderbird címke | Jelentés |
 |---|---|---|

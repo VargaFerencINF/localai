@@ -27,7 +27,7 @@ public static class ApiEndpoints
             .Produces<HealthResponse>();
 
         api.MapGet("/matchers", GetMatchers)
-            .WithSummary("A bekapcsolt szabályok tárgyszűrői az add-on számára; ETag / If-None-Match (304) támogatott")
+            .WithSummary("A bekapcsolt szabályok tárgyszűrői a bővítmény számára; ETag / If-None-Match (304) támogatott")
             .Produces<MatchersResponse>()
             .Produces(StatusCodes.Status304NotModified);
 

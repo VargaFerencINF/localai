@@ -456,3 +456,8 @@
 
 ## 1.7.0: new look (2026-12-24)
 - Admin UI and add-on options page restyled, overview, letter panel and provider tiles rebuilt; no change in processing.
+
+## 1.8.0: fixes from the code and UI review (2026-12-24)
+- All 25 code and 37 UI findings fixed (`docs/HIBAK_KOD.md`, `docs/HIBAK_FELULET.md`), 4 of the 5 code suspicions too.
+- 762 C# tests, 94 add-on tests, 71 UI checks; full disk tried on a 16 KB file system. No real AI call was made.
+- Not verified: real Windows, Thunderbird and installer behaviour beyond CI.

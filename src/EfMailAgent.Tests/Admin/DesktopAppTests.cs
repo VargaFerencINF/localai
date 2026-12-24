@@ -78,7 +78,7 @@ public class DesktopAppTests : IAsyncLifetime
         Assert.Equal(422, code);
         // No Thunderbird here, and depending on the build order the XPI may not be packaged yet: either is explained.
         var messages = body!["messages"]!.ToJsonString(new System.Text.Json.JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
-        Assert.True(messages.Contains("Thunderbird") || messages.Contains("add-on csomag"), messages);
+        Assert.True(messages.Contains("Thunderbird") || messages.Contains("bővítmény csomag"), messages);
         Assert.False(body["ok"]!.GetValue<bool>());
     }
 

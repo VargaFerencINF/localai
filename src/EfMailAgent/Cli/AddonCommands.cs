@@ -15,7 +15,7 @@ internal static class AddonCommands
             Description = "A Thunderbird telepítési mappája (alapból a registryből és a Program Files mappákból keresi).",
             HelpName = "mappa",
         };
-        var xpi = new Option<string?>("--xpi") { Description = "Az add-on XPI (alapból az exe melletti efmailagent.xpi).", HelpName = "fájl" };
+        var xpi = new Option<string?>("--xpi") { Description = "A bővítmény XPI (alapból az exe melletti efmailagent.xpi).", HelpName = "fájl" };
         var profile = new Option<string?>("--profile") { Description = "Profil mód: a Thunderbird profil mappája.", HelpName = "mappa" };
         var profileRoot = new Option<string?>("--user-profile-root")
         {
@@ -25,7 +25,7 @@ internal static class AddonCommands
         var mode = new Option<string>("--mode") { Description = "policy (alapértelmezés, rendszergazdai jog kell) vagy profile.", DefaultValueFactory = _ => "policy" };
         mode.AcceptOnlyFromAmong("policy", "profile");
 
-        var install = new Command("install-addon", "Telepíti a Thunderbird add-ont (policies.json vagy profil), és beállítja a szerver címét és a tokent.");
+        var install = new Command("install-addon", "Telepíti a Thunderbird bővítményt (policies.json vagy profil), és beállítja a szerver címét és a tokent.");
         install.Options.Add(mode);
         install.Options.Add(profile);
         install.Options.Add(xpi);
@@ -58,7 +58,7 @@ internal static class AddonCommands
         });
         root.Subcommands.Add(uninstall);
 
-        var status = new Command("addon-status", "Megmutatja a Thunderbird és az add-on telepítésének állapotát.");
+        var status = new Command("addon-status", "Megmutatja a Thunderbird és a bővítmény telepítésének állapotát.");
         status.Options.Add(thunderbirdDir);
         status.Options.Add(xpi);
         status.SetAction(parse =>
@@ -95,7 +95,7 @@ internal static class AddonCommands
     {
         string Mark(bool ok) => ok ? "rendben" : "HIBA";
 
-        output.WriteLine($"Beépített add-on (XPI):  {(status.Bundled is null ? status.BundledError : $"{status.Bundled.Version} ({status.Bundled.Path})")}");
+        output.WriteLine($"Beépített bővítmény (XPI):  {(status.Bundled is null ? status.BundledError : $"{status.Bundled.Version} ({status.Bundled.Path})")}");
         output.WriteLine($"Telepített XPI:          {(status.InstalledXpi is null ? "nincs" : $"{status.InstalledXpi.Version} ({status.InstalledXpi.Path})")}");
         output.WriteLine($"Telepítés módja:         {status.State?.Mode ?? "még nem futott install-addon"}");
         output.WriteLine($"Thunderbird fut:         {(status.ThunderbirdRunning ? "igen" : "nem")}");

@@ -39,7 +39,7 @@ public static class CliApp
         root.Subcommands.Add(validateRules);
 
         // print-token
-        var printToken = new Command("print-token", "Kiírja az API tokent (X-EfMailAgent-Token), amelyet az add-on használ.");
+        var printToken = new Command("print-token", "Kiírja az API tokent (X-EfMailAgent-Token), amelyet a bővítmény használ.");
         printToken.SetAction(parse =>
         {
             using var context = AgentContextFactory.Create(parse.GetValue(dataDirOption), error, LogEventLevel.Warning);

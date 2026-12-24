@@ -1,5 +1,9 @@
 # Hibalista: program, bővítmény, telepítő (1.7.0)
 
+> **Állapot (1.8.0): mind a 25 hiba javítva.** A gyanúk közül javítva: az időtúllépett fizetős hívás becsült költsége, a levelet idéző szolgáltatói
+> hibaüzenet, a futó program leállítása telepítéskor, a csak kis- és nagybetűben eltérő szabálymappa. Nyitva maradt: a
+> `ProgramData` mappa jogosultságait a telepítő nem szűkíti.
+
 Készült: 2026-12-24. A felület kinézetét és működését ez a lista nem nézi, azt külön vizsgálat végzi.
 
 **Összesen 25 igazolt hiba: 9 súlyos, 9 közepes, 7 kicsi** (a K-25 három apróságot fog össze). A végén külön lista a valószínű, de nem igazolt gyanúkról.

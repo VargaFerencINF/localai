@@ -230,7 +230,7 @@ begin
     if ResultCode = 6 then
       ResultNotes := ResultNotes + #13#10 + '- A Thunderbird nem található ezen a gépen. Telepítése után futtasd rendszergazdaként: "' + ExpandConstant('{app}') + '\EfMailAgent.exe" install-addon'
     else if ResultCode <> 0 then
-      ResultNotes := ResultNotes + #13#10 + '- Az add-on telepítése nem sikerült (' + IntToStr(ResultCode) + '). Futtasd kézzel: EfMailAgent.exe install-addon';
+      ResultNotes := ResultNotes + #13#10 + '- A bővítmény telepítése nem sikerült (' + IntToStr(ResultCode) + '). Futtasd kézzel: EfMailAgent.exe install-addon';
   end;
 end;
 
@@ -243,7 +243,7 @@ begin
   Text := 'Az EfMailAgent telepítve van, a szolgáltatás fut.' + #13#10 + #13#10 +
     'Admin felület: http://127.0.0.1:47811/admin' + #13#10 +
     '(a bejelentkezéshez szükséges token: "' + ExpandConstant('{app}') + '\EfMailAgent.exe" print-token)' + #13#10 + #13#10 +
-    'A Thunderbird újraindítása szükséges, hogy az add-on települjön és megkapja a beállításait.';
+    'A Thunderbird újraindítása szükséges, hogy a bővítmény települjön és megkapja a beállításait.';
   if ResultNotes <> '' then
     Text := Text + #13#10 + #13#10 + 'Figyelem:' + ResultNotes;
   WizardForm.FinishedLabel.Caption := Text;

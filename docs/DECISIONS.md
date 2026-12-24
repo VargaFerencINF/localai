@@ -927,3 +927,26 @@ ornament is the waterline with floats (also on the README cover), where the angl
 the state written below it. States are text with a shape, not colour alone. The job panel shows an order: partner above,
 items below, empty columns left out; the CSV itself is unchanged. The provider tiles stay (user request, D-1219) and now
 carry two facts each; their prices are estimates of 2026-12 for the default models and have to be looked after.
+
+### D-1221 Matching rules made strict (1.8.0)
+A wrong code marked "ok" is worse than a row to review, so doubt always goes to review.
+- Partner: accepted by name only if every significant word matches both ways and the legal forms do not conflict; a partial
+  name needs the partner's own address. A known code needs the name or the address as well.
+- Item: the first half of a compound ("bot" / "botzsák") is only a hint; endings, long abbreviations and the head of a
+  compound still count. A word that is known in the list is never taken for a typo of another known word.
+- A code is refused if the text has a measure or a word that this item lacks but others have, or if another item fits better.
+- Pack counts ("10 db") and fraction sizes ("1/0") are separate from sizes. A different unit needs review, the code stays.
+- Numbers with two readings ("1.000", "5, 10") are not guessed.
+The 130 sample items keep their codes, but the rules were tuned on them.
+
+### D-1222 Letters without text (deviates from section 7)
+`POST /api/jobs` accepts an empty body when there are attachment names: the job becomes `needs_review` without an AI call and
+without CSV rows. An empty letter without attachments is still a 400; the add-on tags it "AI: hiba".
+
+### D-1223 CSV block: all or nothing
+A failed write restores the file length. The expected row count is stored before writing; after a crash the rows of the job are
+counted, a partial block at the end is removed and written again. If a file that may hold the rows stays locked, the job fails
+instead of risking doubles. `POST /admin/api/jobs/{id}/retry?writeAgain=true` writes rows again on request.
+
+### D-1224 Request size limits
+`/api` 2 MB, `/admin` 4 MB, item and partner lists 32 MB, enforced also without a Content-Length header.

@@ -222,3 +222,11 @@ Valódi Thunderbirddel, valódi helyi modellel, a v1.0.0 telepítővel.
 - [ ] Alibaba: érvényes kulccsal a Kapcsolat tesztelése jó eredményt ad, a költség nagyságrendileg egyezik a Model Studio adatával.
 - [ ] Z.AI: ugyanez, a z.ai adataival összevetve.
 - [ ] Mistral: ugyanez érvényes kulccsal; az alapmodell elérhető az uniós végponton.
+
+## 1.8.0: hibajavítások
+
+- [ ] Frissítés futó asztali példánnyal: a telepítő leállítja a programot, és a csere sikerül.
+- [ ] Külön szolgáltatásfiókkal telepítve a `Setup Log*.txt` fájlban `--password ***` áll.
+- [ ] Csak Excel-mellékletet tartalmazó „Előrendelés” levél: „AI: ellenőrzendő” címke, a program kiírja a melléklet nevét.
+- [ ] Szöveg közben képet tartalmazó levélnél a kép utáni tételek is bekerülnek.
+- [ ] Az Excelben megnyitott CSV mellett érkező levél sorai egyszer kerülnek be, a fájl bezárása után.
