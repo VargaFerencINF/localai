@@ -1,5 +1,17 @@
 # EfMailAgent kiadási megjegyzések
 
+## 1.7.0 (2026-12-24)
+
+- **Teljesen új kinézet**, a programban és a Thunderbird-bővítmény beállításainál is. Az oldalsáv helyett egyszerű felső
+  menü van, a dobozok, ikonok és színes címkék eltűntek, nagyobbak és olvashatóbbak a betűk.
+- **Áttekintés:** egy mondat mondja meg, van-e teendőd („3 levél vár rád.”). Alatta öt úszó mutatja a levelek útját:
+  ha egy úszó megdől, oda rá kell nézni, ha elfekszik, ott elakadt a feldolgozás.
+- **A megnyitott levél rendelésként olvasható:** felül a partner, alatta a tételek cikkszámmal és mennyiséggel, a nem
+  egyértelműeknél az okkal és a lehetséges cikkekkel. A technikai adatok külön, lenyitható részbe kerültek.
+- **AI-választó csempék:** mindegyiken látszik, hova kerül a levél, és kb. mennyibe kerül 1000 levél.
+- A Beállításokban a **Mentés** gomb görgetés közben is látható.
+- Az öt színstílus és a sötét mód megmaradt.
+
 ## 1.6.0 (2026-12-24)
 
 - **Új AI-szolgáltató: Mistral (EU).** Saját API-kulccsal, havi költségplafonnal. A program kizárólag az uniós végpontot

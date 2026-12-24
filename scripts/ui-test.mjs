@@ -279,7 +279,7 @@ try {
   });
   await check('helyes token Enterrel: Áttekintés, verziószám látszik', async () => {
     await login(page);
-    await page.waitForSelector('text=Feladatok');
+    await page.waitForSelector('h2:has-text("Levelek")');
     assert(/^v\d+\.\d+\.\d+/.test(await page.textContent('#version')), 'nincs verziószám');
   });
 
@@ -368,7 +368,7 @@ try {
     await until(async () => (await page.textContent('.chips')).includes('Mind (4)'), 'nem 4 feladat látszik');
     assert((await page.textContent('.chips')).includes('Hiba (1)'), 'a Hiba szűrő nem 1');
   });
-  await check('minden oszlop látszik 1440 px szélességen (Sorok, Idő is)', async () => {
+  await check('minden oszlop látszik 1440 px szélességen (Tételek, Állapot is)', async () => {
     const overflow = await page.evaluate(() => {
       const wrap = document.querySelector('#page .table-wrap');
       return { scroll: wrap.scrollWidth, client: wrap.clientWidth };
@@ -436,7 +436,7 @@ try {
   await check('mentetlen módosítás: a menüből elnavigálva rákérdez, és maradhatok', async () => {
     dialogAnswers.push(false);
     page.lastDialog = null;
-    await page.click('.sidebar >> text=Áttekintés');
+    await page.click('.topbar nav >> text=Áttekintés');
     await page.waitForTimeout(300);
     assert(page.lastDialog?.includes('nincsenek mentve'), 'nem kérdezett rá a mentetlen módosításra');
     assert((await page.inputValue('textarea.code')).includes('type: decimal'), 'a szerkesztett szöveg elveszett');
@@ -825,7 +825,7 @@ try {
     const colours = new Set();
     for (let i = 0; i < 5; i++) {
       await samples.nth(i).check({ force: true });
-      colours.add(await page.evaluate(() => getComputedStyle(document.querySelector('.sidebar')).backgroundColor));
+      colours.add(await page.evaluate(() => getComputedStyle(document.querySelector('.topbar')).backgroundColor));
       await page.waitForTimeout(150);
       await page.click('#style-close');
       await shot(page, `14-stilus-${await samples.nth(i).getAttribute('value')}`);

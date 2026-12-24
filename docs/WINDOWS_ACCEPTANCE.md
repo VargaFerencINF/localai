@@ -178,7 +178,7 @@ Valódi Thunderbirddel, valódi helyi modellel, a v1.0.0 telepítővel.
 
 - [ ] Dupla kattintás az `EfMailAgent.exe`-re: nem marad nyitva konzolablak, a felület saját ablakban (Edge
       alkalmazásmód, címsor nélkül, saját tálcaikonnal) nyílik meg, bejelentkezve.
-- [ ] Az ablak bezárása után a program tovább fut (a Start menü ikon újra megnyitja); a „Kilépés a programból” gomb
+- [ ] Az ablak bezárása után a program tovább fut (a Start menü ikon újra megnyitja); a „Kilépés” gomb
       megerősítés után leállítja.
 - [ ] Ha a port foglalt (pl. másik program a 47811-en): felugró hibaablak magyar szöveggel.
 - [ ] Beállítások > AI telepítése: Ollama nélküli gépen az „Ollama letöltése és telepítése” gomb letölti, ellenőrzi és

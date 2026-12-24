@@ -919,3 +919,11 @@ general endpoint does not promise where a request is processed. Default prices i
 - Error details of Mistral can quote the refused input (the letter); only the place and the reason are shown and logged.
 - Every provider has its own tile on the settings page (user request); the collective "Más felhős AI" tile is gone.
 Checked against the real endpoint only with a wrong key.
+
+### D-1220 New look
+Reason: the sidebar with icons, white rounded cards and pastel pills looked like any generated dashboard, and the overview
+was about the machinery instead of the letters. Now the content stands on the page, divided by space and lines; the one
+ornament is the waterline with floats (also on the README cover), where the angle of a float shows the state, always with
+the state written below it. States are text with a shape, not colour alone. The job panel shows an order: partner above,
+items below, empty columns left out; the CSV itself is unchanged. The provider tiles stay (user request, D-1219) and now
+carry two facts each; their prices are estimates of 2026-12 for the default models and have to be looked after.

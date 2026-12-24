@@ -90,7 +90,7 @@ tálcaikonnal), bejelentkezve, token beírása nélkül.
 - **Az `EfMailAgent.exe` dupla kattintással** (telepítő nélkül is): a program elindul, és megnyílik az ablaka. Fekete
   konzolablak nem marad nyitva; ha valami miatt nem tud elindulni, felugró ablak írja meg az okát.
 - Az ablak **bezárása után a program a háttérben tovább dolgozik** (a beérkező leveleket feldolgozza); az ikonnal
-  bármikor újra megnyitható. Teljes leállítás: a bal oldali sávban **Kilépés a programból**. (Ha a program Windows
+  bármikor újra megnyitható. Teljes leállítás: a felső sáv jobb szélén **Kilépés**. (Ha a program Windows
   szolgáltatásként fut, ez a gomb nem látszik: a szolgáltatás mindig fut.)
 - Első indításkor, vagy ha az AI nem érhető el, a **Beállítások** oldal nyílik meg (2.4 fejezet).
 
@@ -337,6 +337,10 @@ Az 1.3.0-s vagy régebbi szabály oszlopai mások; az új szabály betöltése a
 
 ### 7.3 Sor- és levélállapotok
 
+Az **Áttekintés** oldal tetején egy mondat mondja meg, van-e teendőd. Alatta öt úszó mutatja a levelek útját: bővítmény,
+szabályok, várósor, AI, ellenőrzendő. **Álló úszó: rendben. Megdőlt úszó: nézz rá. Elfekvő úszó: ott elakadt a
+feldolgozás.** Egy levélre kattintva a rendelés tételeit látod, a nem egyértelműeknél az okkal és a lehetséges cikkekkel.
+
 | Sor `statusz` | Mikor |
 |---|---|
 | `ok` | Minden kötelező mező ki van töltve, és a tétel egyértelmű |
@@ -359,7 +363,7 @@ ellenőrzendő 11, hiba 1), átlagos feldolgozási idő 38,2 mp, jelenleg a sorb
 
 ## 7.5 Teljesítmény oldal
 
-A bal oldali **Teljesítmény** menüpont élőben mutatja:
+A **Teljesítmény** menüpont élőben mutatja:
 
 - a **processzor**, a **memória** és, ahol a Windows méri, a **videókártya** terhelését az elmúlt 15 percben (grafikon);
 - az **AI modellt**: melyik modell van betöltve, mekkora, és **processzoron vagy videókártyán fut**;

@@ -12,54 +12,51 @@
 </head>
 <body>
   <div id="login" class="login" hidden>
+    <svg class="big-float" viewBox="0 0 80 200" aria-hidden="true"><path class="line" d="M40 0v70"/><path class="top" d="M18 100c0-22 11-36 22-36s22 14 22 36z"/><path class="bottom" d="M18 100c0 18 13 32 22 40 9-8 22-22 22-40z"/><path class="keel" d="M40 140v60"/></svg>
     <form id="login-form" class="login-card" autocomplete="off">
-      <img src="favicon.svg" alt="" width="56" height="56">
       <h1>EfMailAgent</h1>
-      <p class="muted">Add meg az API tokent a bejelentkezéshez.<br>A token az <code>EfMailAgent.exe print-token</code> paranccsal kérdezhető le.</p>
+      <p>Bejelentkezéshez add meg a tokent. Ha a Start menü ikonjával nyitod meg a programot, nem kell token.</p>
       <label class="field">
         <span>Token</span>
         <input id="login-token" type="password" required spellcheck="false" autofocus>
       </label>
       <p id="login-error" class="error-text" role="alert"></p>
-      <button type="submit" class="primary wide">Bejelentkezés</button>
+      <button type="submit" class="primary">Bejelentkezés</button>
+      <p class="muted small">A token lekérdezése: <code>EfMailAgent.exe print-token</code></p>
     </form>
   </div>
 
   <div id="app" class="layout" hidden>
-    <aside class="sidebar">
-      <div class="brand">
-        <img src="favicon.svg" alt="" width="32" height="32">
-        <div>
-          <strong>EfMailAgent</strong>
-          <span id="version" class="muted small"></span>
-        </div>
-      </div>
-      <nav>
-        <a href="#/attekintes" data-page="attekintes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>Áttekintés</a>
-        <a href="#/szabalyok" data-page="szabalyok"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M3.5 6l1.2 1.2L7 5M3.5 12l1.2 1.2L7 11M3.5 18l1.2 1.2L7 17"/></svg>Szabályok</a>
-        <a href="#/tesztkonzol" data-page="tesztkonzol"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3"/><path d="M7.5 15h9"/></svg>Tesztkonzol</a>
-        <a href="#/teljesitmeny" data-page="teljesitmeny"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18a8.5 8.5 0 1 1 16 0"/><path d="M12 15l4-5"/></svg>Teljesítmény</a>
-        <a href="#/beallitasok" data-page="beallitasok"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Beállítások</a>
-        <a href="#/naplo" data-page="naplo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M9.5 11h6M9.5 15h6"/></svg>Napló</a>
+    <header class="topbar">
+      <a class="brand" href="#/attekintes">EfMailAgent <span id="version"></span></a>
+      <nav aria-label="Oldalak">
+        <a href="#/attekintes" data-page="attekintes">Áttekintés</a>
+        <a href="#/szabalyok" data-page="szabalyok">Szabályok</a>
+        <a href="#/tesztkonzol" data-page="tesztkonzol">Tesztkonzol</a>
+        <a href="#/teljesitmeny" data-page="teljesitmeny">Teljesítmény</a>
+        <a href="#/beallitasok" data-page="beallitasok">Beállítások</a>
+        <a href="#/naplo" data-page="naplo">Napló</a>
       </nav>
-      <button id="style" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3s6.5 7 6.5 11.5a6.5 6.5 0 0 1-13 0C5.5 10 12 3 12 3z"/><path d="M9 15a3 3 0 0 0 3 3"/></svg>Megjelenés</button>
-      <button id="quit" type="button" class="ghost" hidden title="A program leáll; a szolgáltatásként telepített példányt nem érinti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9"/><path d="M6.5 6.5a8 8 0 1 0 11 0"/></svg>Kilépés a programból</button>
-      <button id="logout" type="button" class="ghost"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H5v16h5"/><path d="M14 8l4 4-4 4M18 12H9"/></svg>Kijelentkezés</button>
-    </aside>
+      <div class="topbar-actions">
+        <button id="style" type="button">Megjelenés</button>
+        <button id="logout" type="button">Kijelentkezés</button>
+        <button id="quit" type="button" hidden title="A program leáll; a szolgáltatásként telepített példányt nem érinti">Kilépés</button>
+      </div>
+    </header>
     <main id="page" class="content" tabindex="-1"></main>
   </div>
 
-  <aside id="drawer" class="drawer" hidden aria-label="Feladat részletei">
+  <aside id="drawer" class="drawer" hidden aria-label="A levél részletei">
     <header class="drawer-header">
-      <h2 id="drawer-title">Feladat</h2>
-      <button id="drawer-close" type="button" class="ghost" aria-label="Bezárás">✕</button>
+      <h2 id="drawer-title">Levél</h2>
+      <button id="drawer-close" type="button" class="ghost" >Bezárás</button>
     </header>
     <div id="drawer-body" class="drawer-body"></div>
   </aside>
   <div id="drawer-backdrop" class="backdrop" hidden></div>
   <div id="stopped" class="login" hidden>
+    <svg class="big-float down" viewBox="0 0 80 200" aria-hidden="true"><path class="line" d="M40 0v70"/><path class="top" d="M18 100c0-22 11-36 22-36s22 14 22 36z"/><path class="bottom" d="M18 100c0 18 13 32 22 40 9-8 22-22 22-40z"/><path class="keel" d="M40 140v60"/></svg>
     <div class="login-card">
-      <img src="favicon.svg" alt="" width="56" height="56">
       <h1>Az EfMailAgent leállt</h1>
       <p class="muted">Ezt az ablakot bezárhatod. Újraindítás: Start menü vagy asztal, „EfMailAgent kezelőfelület”.<br>
         Amíg a program nem fut, a beérkező levelek nem kerülnek feldolgozásra (a Thunderbird bővítmény később pótolja őket).</p>

@@ -453,3 +453,6 @@
 
 ## 1.6.0: Mistral (EU), one tile per provider (2026-12-24)
 - 720 C# tests, 61 UI checks. Not tried with a valid key yet.
+
+## 1.7.0: new look (2026-12-24)
+- Admin UI and add-on options page restyled, overview, letter panel and provider tiles rebuilt; no change in processing.

@@ -16,8 +16,12 @@ egyértelmű, azt ellenőrzendőnek jelöli, és megírja, miért.
 3. A program ellenőrzi a választ, majd a saját cikk- és partnerlistádból kikeresi a kódokat.
 4. A sorok bekerülnek a CSV fájlba, a levél pedig címkét kap a Thunderbirdben: kész, ellenőrzendő vagy hiba.
 
+![Az Áttekintés oldal: teendők, a levelek útja és a beérkezett levelek](docs/kepek/attekintes.png)
+
 Cikkszámot csak egyértelmű találatnál tölt ki. Ha a levélben „0,18-as monofil” áll, és kétféle ilyen van, a cikkszám
 üres marad, és a sor felsorolja mindkettőt.
+
+![Egy megnyitott levél: a rendelés tételei cikkszámmal, az ellenőrzendőknél a lehetséges cikkekkel](docs/kepek/rendeles.png)
 
 ## Hatféle AI közül választhatsz
 

@@ -22,6 +22,7 @@
   --error-soft: light-dark(#fbe5e3, #45201d);
   --info: light-dark(#175ea8, #86bdf2);
   --info-soft: light-dark(#e2edf9, #1b2e42);
+  --float: light-dark(#c8401f, #ff8a66);
   --on-deep: #ffffff;
   --on-deep-muted: rgba(255, 255, 255, 0.78);
   --shadow-float: 0 12px 40px rgba(0, 0, 0, 0.28);
@@ -109,9 +110,9 @@
 .theme-options legend, .mode-options legend { padding: 0; margin-bottom: 8px; font-weight: 650; }
 .theme-option { position: relative; display: block; cursor: pointer; }
 .theme-option input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
-.theme-sample { display: grid; grid-template-columns: 26px 1fr; height: 74px; border-radius: 8px; overflow: hidden; background: var(--bg); border: 1px solid var(--border); }
+.theme-sample { display: grid; grid-template-rows: 18px 1fr; height: 74px; border-radius: 3px; overflow: hidden; background: var(--surface); border: 1px solid var(--border); }
 .theme-sample > i { background: var(--deep); }
-.theme-sample > span { align-self: center; margin: 0 10px; padding: 9px; background: var(--surface); border-radius: 5px; display: grid; gap: 6px; }
+.theme-sample > span { align-self: center; margin: 0 10px; display: grid; gap: 6px; }
 .theme-sample > span > i { height: 5px; border-radius: 3px; background: var(--border); }
 .theme-sample > span > i:last-child { height: 11px; width: 60%; background: var(--primary); }
 .theme-option b { display: block; margin-top: 6px; font-weight: 550; }
