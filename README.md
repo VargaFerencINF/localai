@@ -7,7 +7,8 @@ cikkeket és a mennyiségeket, kikeresi hozzájuk a cikkszámot, és Excelben me
 egyértelmű, azt ellenőrzendőnek jelöli, és megírja, miért.
 
 **[A legújabb telepítő letöltése](https://github.com/VargaFerencINF/localai/releases/latest)** |
-[Telepítési útmutató](TELEPITES.md) | [Kezelési útmutató](docs/USER_GUIDE_HU.md) | [Újdonságok](docs/RELEASE_NOTES.md)
+[Telepítési útmutató](TELEPITES.md) | [Kezelési útmutató](docs/USER_GUIDE_HU.md) | [Újdonságok](docs/RELEASE_NOTES.md) |
+[Bemutató ábra](docs/bemutato/EfMailAgent-folyamat.png)
 
 ## Hogyan működik?
 

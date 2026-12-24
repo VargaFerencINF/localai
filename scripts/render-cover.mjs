@@ -1,12 +1,18 @@
-// Renders docs/kepek/borito.html to borito.png (README cover). Needs Playwright.
+// Renders the README cover and the presentation sheet from their HTML sources. Needs Playwright.
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
-const file = (name) => new URL(`../docs/kepek/${name}`, import.meta.url);
+const path = (name) => new URL(`../docs/${name}`, import.meta.url);
 const browser = await chromium.launch();
-const page = await browser.newPage({ viewport: { width: 1600, height: 800 }, deviceScaleFactor: 2 });
-await page.goto(file('borito.html').href);
-await page.waitForSelector('body[data-ready]');
-await page.screenshot({ path: fileURLToPath(file('borito.png')) });
+for (const [source, target, width, height] of [
+  ['kepek/borito.html', 'kepek/borito.png', 1600, 800],
+  ['bemutato/folyamat.html', 'bemutato/EfMailAgent-folyamat.png', 1920, 1080],
+]) {
+  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 2 });
+  await page.goto(path(source).href);
+  await page.waitForSelector('body[data-ready]');
+  await page.screenshot({ path: fileURLToPath(path(target)) });
+  await page.close();
+}
 await browser.close();
