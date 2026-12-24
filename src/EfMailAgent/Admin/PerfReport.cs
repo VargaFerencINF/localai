@@ -7,14 +7,22 @@ namespace EfMailAgent.Admin;
 /// <summary>The data of the Teljesítmény page, with Hungarian warnings when the machine or the model is the bottleneck.</summary>
 public static class PerfReport
 {
-    public static object Build(PerformanceMonitor monitor, HardwareInfo hardware, IReadOnlyList<JobQueue.LlmUsageRow> jobs, EffectiveSettings settings)
+    /// <summary>Midnight in the configured time zone.</summary>
+    public static DateTimeOffset StartOfToday(EffectiveSettings settings)
+    {
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(settings.Settings.App.TimeZone);
+        var midnight = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, zone).Date;
+        return new DateTimeOffset(midnight, zone.GetUtcOffset(midnight));
+    }
+
+    public static object Build(PerformanceMonitor monitor, HardwareInfo hardware, IReadOnlyList<JobQueue.LlmUsageRow> jobs,
+        IReadOnlyList<JobQueue.LlmUsageRow> today, EffectiveSettings settings)
     {
         var samples = monitor.Samples();
         var ollama = monitor.Ollama;
         var llm = settings.Settings.Llm;
         var finished = jobs.Where(j => j.DurationMs is > 0).ToList();
-        var today = DateTimeOffset.UtcNow.Date;
-        var todayJobs = finished.Where(j => j.FinishedAt?.UtcDateTime.Date == today).ToList();
+        var todayJobs = today.Where(j => j.DurationMs is > 0).ToList();
         var withSpeed = finished.Where(j => j.TokensPerSecond is > 0).ToList();
 
         return new
@@ -40,7 +48,7 @@ public static class PerfReport
                 todayCount = todayJobs.Count,
                 todayAvgSeconds = todayJobs.Count > 0 ? Math.Round(todayJobs.Average(j => j.DurationMs!.Value) / 1000d, 1) : (double?)null,
                 avgTokensPerSecond = withSpeed.Count > 0 ? Math.Round(withSpeed.Average(j => j.TokensPerSecond!.Value), 1) : (double?)null,
-                slowest = finished.OrderByDescending(j => j.DurationMs).Select(j => new { j.Subject, seconds = Math.Round(j.DurationMs!.Value / 1000d, 1) }).FirstOrDefault(),
+                slowest = todayJobs.OrderByDescending(j => j.DurationMs).Select(j => new { j.Subject, seconds = Math.Round(j.DurationMs!.Value / 1000d, 1) }).FirstOrDefault(),
             },
             warnings = Warnings(samples, ollama, hardware, finished),
         };

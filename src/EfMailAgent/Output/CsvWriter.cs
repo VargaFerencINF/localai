@@ -111,32 +111,82 @@ public sealed class CsvWriter
         }
     }
 
-    /// <summary>The CSV file that already holds rows of the job (every row starts with the job id), or null.</summary>
-    public string? FindExported(string jobId)
+    /// <summary>
+    /// The CSV file that already holds all rows of the job (every row starts with the job id), or null. A block that was cut
+    /// off by a crash is removed, so that the rows can be written again without doubling. Waits for locked files; when a
+    /// file that may hold the rows stays locked, it throws instead of risking a second copy.
+    /// </summary>
+    public async Task<string?> FindExportedAsync(string jobId, int? expectedRows, DateTimeOffset startedAt, CancellationToken cancellationToken)
     {
         var dir = _outputDirProvider();
         if (!Directory.Exists(dir))
             return null;
-        return Directory.EnumerateFiles(dir, "*.csv").OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault(file =>
+        var limit = _lockRetryOverride ?? TimeSpan.FromSeconds(_settings.LockRetrySeconds);
+        var interval = _lockRetryIntervalOverride ?? TimeSpan.FromSeconds(_settings.LockRetryIntervalSeconds);
+        var since = DateTimeOffset.UtcNow;
+        foreach (var file in Directory.EnumerateFiles(dir, "*.csv").OrderByDescending(File.GetLastWriteTimeUtc))
         {
-            try
+            while (true)
             {
-                using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-                using var reader = new StreamReader(stream, Encoding.UTF8);
-                while (reader.ReadLine() is { } line)
+                try
                 {
-                    if (line.StartsWith(jobId, StringComparison.Ordinal))
-                        return true;
+                    if (HoldsRows(file, jobId, expectedRows))
+                        return file;
+                    break;
                 }
-                return false;
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    if (File.GetLastWriteTimeUtc(file) < startedAt.UtcDateTime.AddMinutes(-5))
+                        break; // not written since: the rows cannot be in it
+                    if (DateTimeOffset.UtcNow - since >= limit)
+                        throw new CsvWriteException($"Nem ellenőrizhető, hogy a sorok bekerültek-e már ebbe a fájlba: {file}. Zárd be (pl. az Excelben), majd futtasd újra a levelet.", ex);
+                    _logger.LogInformation("A CSV fájl zárolva van, az ellenőrzés vár: {File}", file);
+                    await Task.Delay(interval, cancellationToken);
+                }
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        }
+        return null;
+    }
+
+    private bool HoldsRows(string file, string jobId, int? expectedRows)
+    {
+        var bytes = ReadShared(file);
+        var id = Encoding.UTF8.GetBytes(jobId);
+        var (count, first, othersAfter) = (0, -1, false);
+        for (var start = 0; start < bytes.Length;)
+        {
+            var line = bytes.AsSpan(start);
+            if (line.StartsWith(id))
             {
-                // The write itself needs the same file, so a locked one is handled by the lock retry afterwards.
-                _logger.LogWarning("A CSV fájl nem olvasható az ismételt export ellenőrzéséhez: {File}", file);
-                return false;
+                count++;
+                first = first < 0 ? start : first;
             }
-        });
+            else if (first >= 0 && line.Length > 36 && Guid.TryParse(Encoding.UTF8.GetString(line[..36]), out _))
+                othersAfter = true;
+            var next = line.IndexOf((byte)'\n');
+            if (next < 0)
+                break;
+            start += next + 1;
+        }
+        if (count == 0)
+            return false;
+        if (expectedRows is null || count >= expectedRows && bytes[^1] == (byte)'\n')
+            return true;
+        if (othersAfter)
+            throw new CsvWriteException($"A levél sorainak csak egy része van ebben a fájlban, és más levelek is következnek utána: {file}. Töröld a(z) {jobId} kezdetű sorokat, majd futtasd újra a levelet.", new IOException("partial block"));
+        using var stream = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        stream.SetLength(first);
+        stream.Flush(flushToDisk: true);
+        _logger.LogWarning("Félbeszakadt írás maradéka eltávolítva: {File}, {Count} / {Expected} sor.", file, count, expectedRows);
+        return false;
+    }
+
+    private static byte[] ReadShared(string file)
+    {
+        using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        var bytes = new byte[stream.Length];
+        stream.ReadExactly(bytes);
+        return bytes;
     }
 
     public string ResolveFileName(Rule rule, Job job, DateTimeOffset processedAt)
@@ -171,27 +221,47 @@ public sealed class CsvWriter
     {
         var baseName = Path.GetFileNameWithoutExtension(fileName);
         var extension = Path.GetExtension(fileName);
+        var expected = header.TrimEnd('\r', '\n');
+        IOException? locked = null;
 
         for (var version = 1; ; version++)
         {
             var candidate = Path.Combine(_outputDir, version == 1 ? fileName : $"{baseName}_v{version}{extension}");
-            using var stream = new FileStream(candidate, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-            var created = stream.Length == 0;
-            if (!created)
+            if (File.Exists(candidate))
             {
-                var existingHeader = ReadFirstLine(stream);
-                if (existingHeader != header.TrimEnd('\r', '\n'))
+                string existing;
+                try
                 {
-                    _logger.LogWarning(
-                        "A(z) {File} fejléce eltér a szabály jelenlegi oszlopaitól, ezért új fájlba írok (_v{Next}).",
-                        Path.GetFileName(candidate), version + 1);
+                    existing = ReadHeader(candidate);
+                }
+                catch (IOException ex) when (IsLockViolation(ex))
+                {
+                    // Opened exclusively by another program. It only matters if no later version has our columns.
+                    locked ??= ex;
+                    continue;
+                }
+                if (existing.Length > 0 && existing != expected)
+                {
+                    _logger.LogDebug("A(z) {File} fejléce eltér a szabály jelenlegi oszlopaitól.", Path.GetFileName(candidate));
                     continue;
                 }
             }
+            else if (locked is not null)
+                throw locked;
+            else if (version > 1)
+                _logger.LogWarning("A(z) {Old} oszlopai mások, ezért új fájlba írok: {File}", fileName, Path.GetFileName(candidate));
 
+            using var stream = new FileStream(candidate, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            var created = stream.Length == 0;
             WriteBlock(stream, created, header, body);
             return new CsvWriteResult(candidate, rowCount, false, created);
         }
+    }
+
+    private static string ReadHeader(string file)
+    {
+        using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        return ReadFirstLine(stream);
     }
 
     private CsvWriteResult WritePerJob(string fileName, string header, string body, int rowCount)
@@ -200,16 +270,23 @@ public sealed class CsvWriter
         var extension = Path.GetExtension(fileName);
         for (var n = 1; ; n++)
         {
+            // per_job never appends to an existing file; the next free name is used.
             var candidate = Path.Combine(_outputDir, n == 1 ? fileName : $"{baseName}_{n}{extension}");
-            try
+            if (File.Exists(candidate))
+                continue;
+            using (var stream = new FileStream(candidate, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
-                using var stream = new FileStream(candidate, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-                WriteBlock(stream, true, header, body);
-                return new CsvWriteResult(candidate, rowCount, false, true);
-            }
-            catch (IOException) when (File.Exists(candidate))
-            {
-                // per_job never appends to an existing file; try the next free name.
+                try
+                {
+                    WriteBlock(stream, true, header, body);
+                    return new CsvWriteResult(candidate, rowCount, false, true);
+                }
+                catch (IOException)
+                {
+                    stream.Dispose();
+                    File.Delete(candidate);
+                    throw;
+                }
             }
         }
     }
@@ -248,9 +325,18 @@ public sealed class CsvWriter
         }
 
         bytes.AddRange(encoding.GetBytes(body));
-        stream.Seek(0, SeekOrigin.End);
-        stream.Write(bytes.ToArray());
-        stream.Flush(flushToDisk: true);
+        var length = stream.Seek(0, SeekOrigin.End);
+        try
+        {
+            stream.Write(bytes.ToArray());
+            stream.Flush(flushToDisk: true);
+        }
+        catch (IOException)
+        {
+            // Disk full or a broken share: all rows or none, otherwise the next run would take the letter for exported.
+            stream.SetLength(length);
+            throw;
+        }
     }
 
     private static string ReadFirstLine(FileStream stream)
@@ -272,6 +358,7 @@ public sealed class CsvWriter
         if (ex is FileNotFoundException or DirectoryNotFoundException or PathTooLongException)
             return false;
         var code = ex.HResult & 0xFFFF;
-        return code is 32 or 33 || !OperatingSystem.IsWindows();
+        // Elsewhere .NET reports its emulated share mode as EWOULDBLOCK (11 on Linux, 35 on macOS).
+        return OperatingSystem.IsWindows() ? code is 32 or 33 : code is 11 or 35;
     }
 }

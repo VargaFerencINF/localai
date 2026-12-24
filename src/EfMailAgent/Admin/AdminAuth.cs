@@ -1,3 +1,4 @@
+using EfMailAgent.Api;
 using System.Buffers.Text;
 using System.Security.Cryptography;
 using System.Text;
@@ -69,6 +70,9 @@ public sealed class AdminGuardMiddleware(RequestDelegate next, AdminSessions ses
     public const string CsrfHeader = "X-EfMailAgent-Admin";
     public const long MaxBodyBytes = 4 * 1024 * 1024;
 
+    /// <summary>For the item list, which can be long.</summary>
+    public const long MaxUploadBytes = 32 * 1024 * 1024;
+
     private static readonly string[] Anonymous = ["/admin/api/login", "/admin/api/session"];
 
     public async Task InvokeAsync(HttpContext context)
@@ -94,9 +98,12 @@ public sealed class AdminGuardMiddleware(RequestDelegate next, AdminSessions ses
         }
 
         context.Response.Headers.CacheControl = "no-store";
-        if (context.Request.ContentLength > MaxBodyBytes)
+        var limit = path.StartsWithSegments("/admin/api/master-data") ? MaxUploadBytes : MaxBodyBytes;
+        ApiGuardMiddleware.LimitBody(context, limit);
+        if (context.Request.ContentLength > limit)
         {
             context.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
+            await context.Response.WriteAsJsonAsync(new ErrorResponse($"A fájl túl nagy, legfeljebb {limit / 1024 / 1024} MB lehet."));
             return;
         }
 

@@ -21,7 +21,7 @@ public sealed record PaidApiDto(string Model, int MaxOutputTokens, decimal Month
 public sealed record CsvSettingsDto(string Delimiter, string DecimalSeparator, string Encoding, int LockRetrySeconds);
 
 public sealed record SettingsDto(LlmSettingsDto Llm, CsvSettingsDto Csv, string OutputFolder, string OutputFolderResolved, int Port,
-    string TokenPreview, string TimeZone, string SettingsFile, string DataDir);
+    string TokenPreview, string TimeZone, string SettingsFile, string DataDir, int PortInUse);
 
 public sealed record SettingsUpdate(LlmSettingsDto Llm, CsvSettingsDto Csv, string OutputFolder, int Port);
 
@@ -36,6 +36,9 @@ public sealed class SettingsService(EffectiveSettings settings, LlmHealthCache h
     private static readonly JsonSerializerOptions WriteOptions = new() { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
     private readonly object _lock = new();
 
+    /// <summary>A saved port works after a restart only; until then the page has to show it, or the next save would undo it.</summary>
+    private int? _savedPort;
+
     public SettingsDto Get()
     {
         var s = settings.Settings;
@@ -47,8 +50,8 @@ public sealed class SettingsService(EffectiveSettings settings, LlmHealthCache h
                 PaidApiDto.From(s.Llm.ClaudeApi), PaidApiDto.From(s.Llm.ZaiApi), PaidApiDto.From(s.Llm.AlibabaApi),
                 PaidApiDto.From(s.Llm.MistralApi)),
             new CsvSettingsDto(s.Csv.Delimiter, s.Csv.DecimalSeparator, s.Csv.Encoding, s.Csv.LockRetrySeconds),
-            s.Paths.Output, settings.OutputDir, s.Server.Port,
-            token.Length > 8 ? $"{token[..4]}…{token[^4..]}" : "****", s.App.TimeZone, settings.SettingsFile, settings.DataDirectory.Path);
+            s.Paths.Output, settings.OutputDir, _savedPort ?? s.Server.Port,
+            token.Length > 8 ? $"{token[..4]}…{token[^4..]}" : "****", s.App.TimeZone, settings.SettingsFile, settings.DataDirectory.Path, s.Server.Port);
     }
 
     public SettingsSaveResult Save(SettingsUpdate update)
@@ -76,11 +79,12 @@ public sealed class SettingsService(EffectiveSettings settings, LlmHealthCache h
             if (current.Paths.Output != candidate.Paths.Output)
                 applied.Add("Kimeneti mappa");
             if (current.Server.Port != candidate.Server.Port)
-                restart.Add("Port (a szolgáltatás újraindítása és az install-addon újrafuttatása kell, hogy az add-on az új portot kapja)");
+                restart.Add("a port. Utána a Thunderbird-bővítményt is telepítsd újra (Telepítés a Thunderbirdbe gomb), hogy az új portot használja.");
 
             WriteFile(update, candidate.Llm);
 
             // Live apply: the same AppSettings instance is used everywhere.
+            _savedPort = update.Port;
             var port = current.Server.Port;
             Apply(current, update);
             current.Server.Port = port; // only after restart

@@ -111,8 +111,14 @@ begin
 end;
 
 function RunTool(Params: String; var ResultCode: Integer): Boolean;
+var
+  Shown: String;
 begin
-  Log('EfMailAgent.exe ' + Params);
+  { The password of the service account must not stay in the setup log. }
+  Shown := Params;
+  if Pos(' --password ', Shown) > 0 then
+    Shown := Copy(Shown, 1, Pos(' --password ', Shown)) + '--password ***';
+  Log('EfMailAgent.exe ' + Shown);
   Result := Exec(ExpandConstant('{app}\EfMailAgent.exe'), Params, ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Log('  -> exit code ' + IntToStr(ResultCode));
 end;
@@ -187,6 +193,8 @@ begin
   begin
     Log('Stopping the EfMailAgent service before the upgrade');
     Exec(ExpandConstant('{app}\EfMailAgent.exe'), 'stop-service', ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    { A desktop instance would keep the exe locked; its running letter goes back to the queue at the next start. }
+    Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM EfMailAgent.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   end;
 end;
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildPayload, canonicalMessageId, collectInlineTextParts, pickBodies } from '../src/core/payload.js';
+import { buildPayload, canonicalMessageId, collectInlineTextParts, covers, pickBodies } from '../src/core/payload.js';
 import { htmlToText } from '../src/core/htmlToText.js';
 import { backoffMs } from '../src/core/backoff.js';
 import { replaceAiTag, tagForStatus } from '../src/core/tags.js';
@@ -24,7 +24,7 @@ test('canonical Message-ID always has angle brackets', () => {
 });
 
 test('plain text part is preferred; HTML is only sent without a plain part', () => {
-  assert.deepEqual(pickBodies([{ contentType: 'text/html', content: '<p>h</p>' }, { contentType: 'text/plain; charset=utf-8', content: 't' }]), { text: 't', html: '<p>h</p>' });
+  assert.deepEqual(pickBodies([{ contentType: 'text/html', content: '<p>h</p>' }, { contentType: 'text/plain; charset=utf-8', content: 't' }]), { text: 't', html: '<p>h</p>', htmls: ['<p>h</p>'] });
   const payload = buildPayload({ header: { headerMessageId: 'a@b', subject: 's', date: new Date(0), author: 'x', recipients: [] }, folder: { accountId: 'a', path: '/p' }, bodyText: 'conv', bodyHtml: '<b>x</b>', attachmentNames: ['a.pdf'], source: 'manual', ruleId: 'r' });
   assert.equal(payload.bodyHtml, '<b>x</b>');
   assert.equal(payload.ruleId, 'r');
@@ -77,4 +77,11 @@ test('backoff grows and is capped at 60 minutes', () => {
 test('status -> tag mapping and tag replacement keep foreign tags', () => {
   assert.deepEqual(['queued', 'processing', 'done', 'needs_review', 'failed'].map(tagForStatus), ['sorban', 'sorban', 'kesz', 'ellenorzendo', 'hiba']);
   assert.deepEqual(replaceAiTag(['$label1', 'efai_sorban'], ['efai_sorban', 'efai_kesz'], 'efai_kesz'), ['$label1', 'efai_kesz']);
+});
+
+test('several text parts are all kept, the HTML version of the same text is not doubled', () => {
+  const { text } = pickBodies([{ contentType: 'text/plain', content: 'Szia, lásd lent.' }, { contentType: 'text/plain', content: '10 db feeder bot' }]);
+  assert.equal(text, 'Szia, lásd lent.\n\n10 db feeder bot');
+  assert.ok(covers('Kérünk 10 db botot', 'kérünk 10 db BOTOT'));
+  assert.ok(!covers('Lásd a táblázatot', 'Lásd a táblázatot: 10 db feeder bot, 5 csomag horog'));
 });

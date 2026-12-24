@@ -54,8 +54,8 @@ public sealed class ClaudeApiClient(ClaudeApiSettings settings, ISecretStore sec
         {
             "end_turn" or "stop_sequence" => response,
             "refusal" => throw new LlmTransportException(LlmErrorKind.Refused, "A Claude visszautasította a kérést.") { Billed = response },
-            "max_tokens" => throw new LlmTransportException(LlmErrorKind.Other,
-                $"A válasz nem fért bele a megengedett hosszba ({settings.MaxOutputTokens} token). Emeld meg a válasz hosszának korlátját.") { Billed = response },
+            "max_tokens" => throw new LlmTransportException(LlmErrorKind.TooLong,
+                $"A válasz nem fért bele a megengedett hosszba ({settings.MaxOutputTokens} token). Emeld meg a „Leghosszabb válasz” értékét a Beállításokban, majd futtasd újra a levelet.") { Billed = response },
             var reason => throw new LlmTransportException(LlmErrorKind.Other, $"A Claude nem adott teljes választ ({reason ?? "ismeretlen ok"}).") { Billed = response },
         };
     }

@@ -79,12 +79,20 @@ public sealed class JobWorker(JobQueue queue, JobProcessor processor, EffectiveS
             catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
             {
                 _logger.LogError(ex, "Váratlan hiba a(z) {JobId} feldolgozása közben.", job.Id);
-                queue.Complete(job.Id, new JobCompletion(JobStatus.Failed, $"Váratlan hiba: {ex.Message}", null, null, null, null, null, null));
+                await StoreAsync(() => queue.Complete(job.Id, new JobCompletion(JobStatus.Failed, $"Váratlan hiba: {ex.Message}", null, null, null, null, null, null)), stoppingToken);
                 continue;
             }
             catch (OperationCanceledException)
             {
-                queue.Release(job.Id, "A szolgáltatás leállt feldolgozás közben, a feladat visszakerült a sorba.", null);
+                // If this fails, the job is put back at the next start (RecoverInterrupted).
+                try
+                {
+                    queue.Release(job.Id, "A szolgáltatás leállt feldolgozás közben, a feladat visszakerült a sorba.", null);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "A leállás nem jegyezhető fel: {JobId}", job.Id);
+                }
                 break;
             }
 
@@ -101,6 +109,24 @@ public sealed class JobWorker(JobQueue queue, JobProcessor processor, EffectiveS
             {
                 _inOutage = false;
                 _logger.LogInformation("Az LLM újra elérhető, a feldolgozás folytatódik.");
+            }
+        }
+    }
+
+    /// <summary>Repeats a database write until it works (full disk, locked file): the program must not stop because of it.</summary>
+    private async Task StoreAsync(Action write, CancellationToken stoppingToken)
+    {
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try
+            {
+                write();
+                return;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError("Az adatbázis nem írható (betelt a lemez?), újrapróbálás 10 másodperc múlva: {Error}", ex.Message);
+                await WaitAsync(TimeSpan.FromSeconds(10), stoppingToken, wakeOnSignal: false);
             }
         }
     }

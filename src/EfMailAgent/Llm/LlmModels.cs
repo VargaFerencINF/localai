@@ -83,6 +83,9 @@ public enum LlmErrorKind
     /// <summary>The model declined to answer. Trying again would not help: the job fails at once.</summary>
     Refused,
 
+    /// <summary>The answer did not fit into the configured length. The same call would be cut and billed again: the job fails at once.</summary>
+    TooLong,
+
     /// <summary>The usage allowance is used up until <see cref="LlmTransportException.ResumeAt"/>. Processing pauses.</summary>
     UsageLimit,
 
@@ -111,13 +114,16 @@ public sealed class LlmTransportException(LlmErrorKind kind, string message, Exc
     public DateTimeOffset? ResumeAt { get; init; }
 
     /// <summary>Set when the failed call was billed: its tokens and cost still count.</summary>
-    public LlmResponse? Billed { get; init; }
+    public LlmResponse? Billed { get; set; }
 
     /// <summary>Minimum wait asked for by the provider (HTTP retry-after).</summary>
     public TimeSpan? RetryAfter { get; init; }
 
     /// <summary>True when no job can succeed until the reason is gone: the whole queue pauses and no attempt is lost.</summary>
     public bool BlocksProvider => Kind is LlmErrorKind.UsageLimit or LlmErrorKind.AuthRequired or LlmErrorKind.Billing or LlmErrorKind.BudgetReached;
+
+    /// <summary>True when the same letter would fail in the same way again.</summary>
+    public bool IsFinal => Kind is LlmErrorKind.Refused or LlmErrorKind.TooLong;
 
     /// <summary>When true the job should not lose an attempt and the worker should pause.</summary>
     public bool IsOutage => Kind is LlmErrorKind.Unreachable or LlmErrorKind.Configuration;

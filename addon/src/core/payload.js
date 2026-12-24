@@ -6,13 +6,28 @@ export function canonicalMessageId(headerMessageId) {
   return id ? `<${id}>` : '';
 }
 
-/** Picks the plain text and HTML bodies from messages.listInlineTextParts() output (first of each type). */
+/** Longest text that is sent; the exe marks anything it had to cut for review, so nothing gets lost silently. */
+export const MAX_TEXT = 400_000;
+
+/**
+ * Text and HTML bodies from messages.listInlineTextParts() output. A letter can consist of several text parts (for example
+ * with a picture in between); all of them are kept, in order.
+ */
 export function pickBodies(inlineTextParts) {
   const parts = inlineTextParts ?? [];
   const lower = (p) => String(p.contentType ?? '').toLowerCase();
-  const text = parts.find((p) => lower(p).startsWith('text/plain'))?.content ?? null;
-  const html = parts.find((p) => lower(p).startsWith('text/html'))?.content ?? null;
-  return { text, html };
+  const all = (type) => parts.filter((p) => lower(p).startsWith(type)).map((p) => p.content ?? '').filter((c) => c.trim());
+  const texts = all('text/plain');
+  const htmls = all('text/html');
+  return { text: texts.length ? texts.join('\n\n') : null, html: htmls.length ? htmls.join('\n') : null, htmls };
+}
+
+/** True when the text already says (nearly) all that the other version of it says. */
+export function covers(text, other) {
+  const words = (value) => value.toLowerCase().match(/[\p{L}\d]+/gu) ?? [];
+  const known = new Set(words(text));
+  const wanted = words(other);
+  return wanted.length === 0 || wanted.filter((w) => known.has(w)).length / wanted.length >= 0.9;
 }
 
 /** Walks a messages.getFull() MessagePart tree (fallback when listInlineTextParts is unavailable). */

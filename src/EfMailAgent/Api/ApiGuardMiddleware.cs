@@ -17,6 +17,13 @@ public sealed class ApiGuardMiddleware(RequestDelegate next, AppSettings setting
 
     private readonly byte[] _tokenHash = SHA256.HashData(Encoding.UTF8.GetBytes(settings.Server.Token));
 
+    /// <summary>Also holds for requests that do not tell their length.</summary>
+    internal static void LimitBody(HttpContext context, long bytes)
+    {
+        if (context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } feature)
+            feature.MaxRequestBodySize = bytes;
+    }
+
     public async Task InvokeAsync(HttpContext context)
     {
         if (!context.Request.Path.StartsWithSegments("/api") || HttpMethods.IsOptions(context.Request.Method))
@@ -29,6 +36,7 @@ public sealed class ApiGuardMiddleware(RequestDelegate next, AppSettings setting
         logger.LogDebug("API kérés: {Method} {Path}, Origin: {Origin}", context.Request.Method, context.Request.Path,
             context.Request.Headers.Origin.ToString());
 
+        LimitBody(context, MaxBodyBytes);
         if (context.Request.ContentLength > MaxBodyBytes)
         {
             context.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;

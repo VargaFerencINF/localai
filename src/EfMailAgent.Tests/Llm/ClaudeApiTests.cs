@@ -160,7 +160,7 @@ public sealed class ClaudeApiTests
 
     [Theory]
     [InlineData("refusal", LlmErrorKind.Refused)]
-    [InlineData("max_tokens", LlmErrorKind.Other)]
+    [InlineData("max_tokens", LlmErrorKind.TooLong)]
     [InlineData("schema_enforcement_failed", LlmErrorKind.Other)]
     public async Task Incomplete_answers_are_not_used_but_their_cost_counts(string stop, LlmErrorKind kind)
     {

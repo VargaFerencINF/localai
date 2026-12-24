@@ -67,7 +67,7 @@ public abstract class HttpLlmClientBase(HttpClient httpClient, string baseUrl) :
                               || ex.HttpRequestError is HttpRequestError.ConnectionError or HttpRequestError.NameResolutionError;
             throw new LlmTransportException(unreachable ? LlmErrorKind.Unreachable : LlmErrorKind.Other,
                 unreachable
-                    ? $"Az LLM szerver nem érhető el ({BaseUrl}): {ex.Message}"
+                    ? $"Az LLM szerver nem érhető el ({BaseUrl}). Ellenőrizd, hogy fut-e, és jó-e a címe."
                     : $"Hiba az LLM szerverrel való kommunikációban ({BaseUrl}): {ex.Message}", ex);
         }
     }

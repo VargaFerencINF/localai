@@ -1,7 +1,10 @@
 namespace EfMailAgent.MasterData;
 
-/// <summary>Complete: every word of the text is in the name, and the name has no "nélküli" that the text does not say.</summary>
-public sealed record NameHit(int Index, double Score, bool Complete);
+/// <summary>
+/// Complete: every word of the text is in the name, and the name has no "nélküli" that the text does not say.
+/// Whole: also the other way round, the text has every word of the name.
+/// </summary>
+public sealed record NameHit(int Index, double Score, bool Complete, bool Whole);
 
 /// <summary>
 /// Finds the entries whose name fits a text. Measures and letter sizes are strict: an entry that lacks one of the text is
@@ -54,7 +57,7 @@ public sealed class NameIndex
         var weights = new double[words.Length];
         for (var w = 0; w < words.Length; w++)
         {
-            similarities[w] = [.. _vocabulary.Select(v => MasterText.Similarity(words[w], v))];
+            similarities[w] = Similarities(words[w]);
             var best = similarities[w].DefaultIfEmpty(0).Max();
             weights[w] = best == 0 ? UnknownWordWeight : _weights.Where((_, i) => similarities[w][i] == best).Max();
         }
@@ -71,24 +74,53 @@ public sealed class NameIndex
                 foreach (var id in _wordIds[i])
                     best = Math.Max(best, similarities[w][id]);
                 sum += best * weights[w];
-                complete &= best > 0;
+                complete &= best >= MasterText.SameWord;
             }
             var score = sum / total;
             if (score >= MinScore && MeasuresFit(query, _entries[i]))
-                hits.Add(new NameHit(i, score, complete && (!_entries[i].Words.Contains(Negation) || words.Contains(Negation))));
+                hits.Add(new NameHit(i, score, complete && (!_entries[i].Words.Contains(Negation) || words.Contains(Negation)),
+                    complete && _wordIds[i].All(id => similarities.Any(s => s[id] >= MasterText.SameWord))));
         }
         return [.. hits.OrderByDescending(h => h.Score).ThenBy(h => h.Index).Take(limit)];
     }
 
-    /// <summary>True when the text says nothing that the entry contradicts (used to check a code against its description).</summary>
+    /// <summary>
+    /// How much a word is like each known word. A word that is known itself is not taken for the typo of another one
+    /// ("sárga" is never "sárgi"), so different known words stay hints at most, apart from endings and compounds.
+    /// </summary>
+    private double[] Similarities(string word)
+    {
+        var known = _vocabulary.Contains(word, StringComparer.Ordinal);
+        return [.. _vocabulary.Select(v =>
+        {
+            var similarity = MasterText.Similarity(word, v);
+            var related = v.StartsWith(word, StringComparison.Ordinal) || word.StartsWith(v, StringComparison.Ordinal) || v.EndsWith(word, StringComparison.Ordinal) || word.EndsWith(v, StringComparison.Ordinal);
+            return known && v != word && !related ? Math.Min(similarity, 0.6) : similarity;
+        })];
+    }
+
+    /// <summary>
+    /// True when the text describes something else than the entry (used to check a code): another measure, a word that the
+    /// entry lacks but other entries have (colour, flavour, kind), or another entry that fits the text better.
+    /// </summary>
     public bool Contradicts(int index, NameParts query)
     {
         if (!MeasuresFit(query, _entries[index]))
             return true;
-        return query.Words.Count > 0
-               && !query.Words.Any(w => _wordIds[index].Any(id => MasterText.Similarity(w, _vocabulary[id]) > 0));
+        if (query.Words.Count == 0)
+            return false;
+        var similarities = query.Words.Distinct().Select(Similarities).ToList();
+        if (similarities.Any(s => s.Any(v => v >= MasterText.SameWord) && !_wordIds[index].Any(id => s[id] >= MasterText.SameWord)))
+            return true;
+        if (!similarities.Any(s => _wordIds[index].Any(id => s[id] >= MasterText.SameWord)))
+            return true;
+        var hits = Find(query, _entries.Length);
+        var own = hits.FirstOrDefault(h => h.Index == index);
+        return hits.Count > 0 && hits[0].Complete && hits[0].Score > (own?.Score ?? 0) + 0.0001;
     }
 
     private static bool MeasuresFit(NameParts query, NameParts entry) =>
-        query.Measures.All(m => entry.Measures.Any(m.Fits)) && query.Sizes.All(entry.Sizes.Contains);
+        // A pack count in the text may be the ordered quantity, so it only matters when the name has one too.
+        query.Measures.All(m => m.Unit == Measure.Pack && entry.Measures.All(e => e.Unit != Measure.Pack) || entry.Measures.Any(m.Fits))
+        && query.Sizes.All(entry.Sizes.Contains);
 }

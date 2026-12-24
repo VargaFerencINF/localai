@@ -9,7 +9,8 @@ public sealed record MasterPartner(string Code, string Name, string? Email);
 /// <summary>One loaded list with its search index. Error is set when the file exists but cannot be used.</summary>
 public sealed class MasterList<T>(IReadOnlyList<T> rows, Func<T, string> code, Func<T, string> name, string? error, DateTimeOffset? changedAt)
 {
-    private readonly Dictionary<string, int> _codes = rows.Select((r, i) => (Key: MasterText.Code(code(r)), i)).GroupBy(p => p.Key).ToDictionary(g => g.Key, g => g.First().i);
+    private readonly Dictionary<string, int> _codes = rows.Select((r, i) => (Key: MasterText.ExactCode(code(r)), i)).GroupBy(p => p.Key).ToDictionary(g => g.Key, g => g.First().i);
+    private readonly ILookup<string, int> _looseCodes = rows.Select((r, i) => (Key: MasterText.Code(code(r)), i)).ToLookup(p => p.Key, p => p.i);
 
     public IReadOnlyList<T> Rows { get; } = rows;
     public NameIndex Names { get; } = new(rows.Select(name));
@@ -19,7 +20,16 @@ public sealed class MasterList<T>(IReadOnlyList<T> rows, Func<T, string> code, F
     /// <summary>False: there is no such file, so the lookup is simply off.</summary>
     public bool Exists => ChangedAt is not null;
 
-    public int? IndexOfCode(string? text) => !string.IsNullOrWhiteSpace(text) && _codes.TryGetValue(MasterText.Code(text), out var i) ? i : null;
+    /// <summary>The code as written, or with other punctuation when only one item can be meant.</summary>
+    public int? IndexOfCode(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+            return null;
+        if (_codes.TryGetValue(MasterText.ExactCode(text), out var exact))
+            return exact;
+        var similar = _looseCodes[MasterText.Code(text)].Where(i => MasterText.SameDigitGroups(text, code(Rows[i]))).Take(2).ToList();
+        return similar.Count == 1 ? similar[0] : null;
+    }
 }
 
 /// <summary>
@@ -56,7 +66,7 @@ public sealed class MasterDataStore(string folder)
         get
         {
             lock (_lock)
-                return Load(PartnersFile, ref _partners, c => new MasterPartner(c.Code, c.Name, c.Email), p => p.Code, p => p.Name);
+                return Load(PartnersFile, ref _partners, c => new MasterPartner(c.Code, c.Name, c.Email), p => p.Code, p => MasterText.WithoutLegalForm(p.Name));
         }
     }
 
@@ -133,8 +143,8 @@ public sealed class MasterDataStore(string folder)
                 continue;
             if (Cell(code) is not { } codeText || Cell(name) is not { } nameText)
                 throw new FormatException($"A(z) {i + 1}. sorban hiányzik a kód vagy a megnevezés.");
-            if (!seen.TryAdd(MasterText.Code(codeText), i + 1))
-                throw new FormatException($"A(z) {i + 1}. sor kódja már szerepel a(z) {seen[MasterText.Code(codeText)]}. sorban: {codeText}");
+            if (!seen.TryAdd(MasterText.ExactCode(codeText), i + 1))
+                throw new FormatException($"A(z) {i + 1}. sor kódja már szerepel a(z) {seen[MasterText.ExactCode(codeText)]}. sorban: {codeText}");
             result.Add(new Columns(codeText, nameText, Cell(unit), Cell(email)));
         }
         return result.Count > 0 ? result : throw new FormatException("A fájlban csak fejléc van.");

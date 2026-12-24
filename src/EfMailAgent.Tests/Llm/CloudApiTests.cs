@@ -213,4 +213,13 @@ public class CloudApiTests
         Assert.Equal(LlmErrorKind.BudgetReached, harness.Processor.ActivePause()!.Kind);
         Assert.Equal(0m, harness.Processor.MonthlyCost(LlmProviders.ZaiApi).Spent);
     }
+
+    [Fact]
+    public async Task Error_that_quotes_the_letter_is_not_shown()
+    {
+        var (client, _) = Create(LlmProviders.AlibabaApi, _ => (400, """{"error": {"code": "x", "message": "bad input: Kérünk 10 db feeder botot a Minta Bt. részére"} }"""));
+        var request = Request("qwen3.7-flash") with { Messages = [new LlmMessage(LlmRoles.System, "s"), new LlmMessage(LlmRoles.User, "Szia! Kérünk 10 db feeder botot a Minta Bt. részére. Üdv")] };
+        var error = await Assert.ThrowsAsync<LlmTransportException>(() => client.CompleteAsync(request, default));
+        Assert.DoesNotContain("Minta", error.Message);
+    }
 }

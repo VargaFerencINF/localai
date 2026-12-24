@@ -18,14 +18,13 @@ public sealed partial class OrderMatcher(MasterDataStore store)
     public const string CodeContradicts = "A cikkszám és a leírás nem ugyanarra a cikkre illik.";
     public const string NoPartner = "A partner nincs a partnertörzsben.";
     public const string SeveralPartners = "Több partnerre is illik.";
+    public const string PartialPartner = "A partner neve csak részben egyezik a törzzsel.";
     public const string PartnerContradicts = "A partner neve és a levél többi adata nem ugyanarra a partnerre illik.";
 
     /// <summary>How good the best one must be, and how far ahead of the second.</summary>
     private const double AcceptScore = 0.72;
     private const double Lead = 0.04;
     private const int MaxCandidates = 5;
-
-    private static readonly string[] LegalForms = ["kft", "bt", "zrt", "nyrt", "rt", "kkt", "ev", "e.v.", "e.v", "egyeni vallalkozo"];
 
     [GeneratedRegex(@"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+")]
     private static partial Regex Email();
@@ -59,8 +58,11 @@ public sealed partial class OrderMatcher(MasterDataStore store)
         if (items.Exists && Text(row, "cikk_megnevezes") is { } description)
         {
             var match = items.Error is { } error ? new ItemMatch(null, [], $"A cikktörzs nem olvasható. {error}")
-                : FindItem(items, description, Text(row, "levelbeli_cikkszam"), Text(row, "eredeti_szoveg"));
+                : FindItem(items, description, Text(row, "levelbeli_cikkszam"), Text(row, "eredeti_szoveg"), Quantity(row));
             values["cikkszam"] = match.Code;
+            if (match.Code is not null && Text(row, "mennyisegi_egyseg") is { } unit && items.IndexOfCode(match.Code) is { } found
+                && items.Rows[found].Unit is { } own && OtherUnit(unit, own))
+                reasons.Add($"Más egységben rendelték ({unit}), mint ahogy a cikk a törzsben szerepel ({own}).");
             candidates.AddRange(match.Candidates);
             if (match.Reason is not null)
                 reasons.Add(match.Reason);
@@ -71,10 +73,10 @@ public sealed partial class OrderMatcher(MasterDataStore store)
         return new ExtractedRow(JsonNode.Parse(values.ToJsonString())!.AsObject(), reasons.Count == 0 ? row.Status : RowStatus.NeedsReview, reasons);
     }
 
-    public static ItemMatch FindItem(MasterList<MasterItem> items, string description, string? code, string? originalText)
+    public static ItemMatch FindItem(MasterList<MasterItem> items, string description, string? code, string? originalText, double? quantity = null)
     {
         string Show(int i) => $"{items.Rows[i].Code} ({items.Rows[i].Name})";
-        code ??= CodeInside(items, description) ?? CodeInside(items, originalText);
+        code ??= CodeInside(items, description, quantity) ?? CodeInside(items, originalText, quantity);
         var text = code is null ? description : Without(description, code);
         var parts = MasterText.Split(text);
         var hits = Best(items.Names.Find(parts));
@@ -103,17 +105,18 @@ public sealed partial class OrderMatcher(MasterDataStore store)
 
         var address = sender is null ? null : Email().Matches(sender).LastOrDefault()?.Value;
         var byEmail = address is null ? [] : partners.Rows.Select((p, i) => (p, i)).Where(p => string.Equals(p.p.Email, address, StringComparison.OrdinalIgnoreCase)).Select(p => p.i).ToList();
-        var hits = name is null ? [] : Best(partners.Names.Find(WithoutLegalForm(name)));
+        var hits = name is null ? [] : Best(partners.Names.Find(MasterText.WithoutLegalForm(name)));
         var byCode = partners.IndexOfCode(code);
 
         if (byCode is { } known)
         {
-            // The code decides, unless the name clearly belongs to somebody else.
-            return hits.Count > 0 && hits[0].Score >= AcceptScore && hits.All(h => h.Index != known)
-                ? new ItemMatch(null, [Show(known), Show(hits[0].Index)], PartnerContradicts)
-                : new ItemMatch(partners.Rows[known].Code, [], null);
+            // The code decides, but the name or the address has to belong to the same partner.
+            return name is null || hits.Any(h => h.Index == known) || byEmail.Contains(known)
+                ? new ItemMatch(partners.Rows[known].Code, [], null)
+                : new ItemMatch(null, [Show(known), .. hits.Take(1).Select(h => Show(h.Index))], PartnerContradicts);
         }
-        if (hits.Count == 1 && hits[0] is { Complete: true, Score: >= AcceptScore })
+        // "Nagy Kft." is not "Nagyhalas Nagyker Zrt.": without the partner's own address the whole name is needed.
+        if (hits.Count == 1 && hits[0] is { Whole: true, Score: >= AcceptScore } && SameLegalForm(name!, partners.Rows[hits[0].Index].Name))
         {
             return byEmail.Count > 0 && !byEmail.Contains(hits[0].Index)
                 ? new ItemMatch(null, [Show(hits[0].Index), Show(byEmail[0])], PartnerContradicts)
@@ -122,7 +125,7 @@ public sealed partial class OrderMatcher(MasterDataStore store)
         if (byEmail.Count == 1 && (hits.Count == 0 && name is null || hits.Any(h => h.Index == byEmail[0])))
             return new ItemMatch(partners.Rows[byEmail[0]].Code, [], null);
         var candidates = hits.Select(h => h.Index).Concat(byEmail).Distinct().Take(MaxCandidates).Select(Show).ToList();
-        return new ItemMatch(null, candidates, candidates.Count > 1 ? SeveralPartners : NoPartner);
+        return new ItemMatch(null, candidates, candidates.Count > 1 ? SeveralPartners : candidates.Count == 1 ? PartialPartner : NoPartner);
     }
 
     /// <summary>The hits that are practically as good as the best one.</summary>
@@ -136,7 +139,7 @@ public sealed partial class OrderMatcher(MasterDataStore store)
     }
 
     /// <summary>A known item code written in the text although the model did not report one.</summary>
-    private static string? CodeInside(MasterList<MasterItem> items, string? text)
+    private static string? CodeInside(MasterList<MasterItem> items, string? text, double? quantity)
     {
         if (text is null)
             return null;
@@ -147,6 +150,10 @@ public sealed partial class OrderMatcher(MasterDataStore store)
             for (var start = 0; start + length <= words.Length; start++)
             {
                 var part = string.Join(' ', words, start, length);
+                // "KM-025 150 tekercs" is 150 rolls, not the item KM-025-150.
+                if (length > 1 && double.TryParse(words[start + length - 1], out var last)
+                    && (last == quantity || start + length < words.Length && CanonicalUnit(words[start + length]) is not null))
+                    continue;
                 if (MasterText.Code(part) is { Length: >= 4 } code && code.Any(char.IsDigit) && char.IsLetter(code[0]) && items.IndexOfCode(part) is not null)
                     return part;
             }
@@ -162,13 +169,30 @@ public sealed partial class OrderMatcher(MasterDataStore store)
         return Regex.Replace(text, $@"(?<![\p{{L}}\d]){pattern}(?![\p{{L}}\d])", " ", RegexOptions.IgnoreCase);
     }
 
-    private static string WithoutLegalForm(string name)
+    private static bool SameLegalForm(string a, string b)
     {
-        var folded = " " + MasterText.Fold(name).Trim() + " ";
-        foreach (var form in LegalForms)
-            folded = folded.Replace($" {form} ", " ").Replace($" {form}. ", " ");
-        return folded.Trim();
+        static string? Form(string name) => MasterText.Fold(name).Split([' ', '.', ','], StringSplitOptions.RemoveEmptyEntries).LastOrDefault(w => MasterText.LegalForms.Contains(w));
+        return Form(a) is not { } x || Form(b) is not { } y || x == y;
     }
+
+    private static readonly Dictionary<string, string[]> UnitNames = new()
+    {
+        ["db"] = ["db", "darab", "szal", "dbot"], ["csomag"] = ["csomag", "csom", "cs", "csg", "zacsko", "tasak"], ["doboz"] = ["doboz", "dob"], ["tekercs"] = ["tekercs", "tek"],
+        ["karton"] = ["karton", "krt", "kart"], ["kg"] = ["kg", "kilo", "kilogramm"], ["par"] = ["par"], ["keszlet"] = ["keszlet", "szett", "klt"], ["zsak"] = ["zsak"], ["raklap"] = ["raklap"],
+    };
+
+    /// <summary>The common name of a unit; endings are ignored ("tekercset"). Null: not a known unit.</summary>
+    private static string? CanonicalUnit(string text)
+    {
+        var word = MasterText.Fold(text).Trim().TrimEnd('.');
+        return UnitNames.FirstOrDefault(u => u.Value.Contains(word) || u.Key.Length >= 4 && word.StartsWith(u.Key, StringComparison.Ordinal) || u.Key == "db" && word.StartsWith("darab", StringComparison.Ordinal)).Key;
+    }
+
+    /// <summary>Unknown units are compared as written, so a new word is asked about instead of being let through.</summary>
+    private static bool OtherUnit(string ordered, string own) =>
+        (CanonicalUnit(ordered) ?? MasterText.Fold(ordered).Trim()) != (CanonicalUnit(own) ?? MasterText.Fold(own).Trim());
+
+    private static double? Quantity(ExtractedRow row) => row.Values["mennyiseg"] is JsonValue value && value.TryGetValue<double>(out var number) ? number : null;
 
     private static string? Text(ExtractedRow row, string column) =>
         row.Values[column] is JsonValue value && value.TryGetValue<string>(out var text) && !string.IsNullOrWhiteSpace(text) ? text.Trim() : null;

@@ -8,7 +8,7 @@ import { backoffMs } from './backoff.js';
 import { loadConfig } from './config.js';
 import { htmlToText } from './htmlToText.js';
 import { compileMatcher, findBestMatch } from './normalize.js';
-import { buildPayload, canonicalMessageId, collectInlineTextParts, pickBodies } from './payload.js';
+import { buildPayload, canonicalMessageId, collectInlineTextParts, covers, MAX_TEXT, pickBodies } from './payload.js';
 import { TAGS, hasAiTag, isTerminal, replaceAiTag, tagForStatus } from './tags.js';
 
 export const ALARM_POLL = 'efmailagent-poll';
@@ -121,16 +121,19 @@ export function createAgent({ messenger, fetch, log = console, now = () => Date.
     } else {
       parts = collectInlineTextParts(await messenger.messages.getFull(tbMessageId));
     }
-    const { text, html } = pickBodies(parts);
-    if (text !== null && text.trim()) return { bodyText: text, bodyHtml: null };
-    if (!html) return { bodyText: text ?? '', bodyHtml: null };
-    let converted;
-    if (typeof messenger.messengerUtilities?.convertToPlainText === 'function') {
-      converted = await messenger.messengerUtilities.convertToPlainText(html);
-    } else {
-      converted = htmlToText(html);
+    const { text, htmls } = pickBodies(parts);
+    const cut = (value) => (value.length > MAX_TEXT ? value.slice(0, MAX_TEXT) : value);
+    let bodyText = text ?? '';
+    for (const html of htmls) {
+      const converted = typeof messenger.messengerUtilities?.convertToPlainText === 'function'
+        ? await messenger.messengerUtilities.convertToPlainText(html)
+        : htmlToText(html);
+      // Usually the same letter in two versions; only what the plain text does not have is added.
+      if (!bodyText.trim()) bodyText = converted;
+      else if (!covers(bodyText, converted)) bodyText += `\n\n${converted}`;
     }
-    return { bodyText: converted, bodyHtml: html };
+    const html = htmls.join('\n');
+    return { bodyText: cut(bodyText), bodyHtml: text === null && html && html.length <= MAX_TEXT ? html : null };
   }
 
   async function attachmentNames(tbMessageId) {
@@ -166,7 +169,8 @@ export function createAgent({ messenger, fetch, log = console, now = () => Date.
 
   /** After 200/202: tag the message (only now), remember open jobs for polling. */
   async function accepted(tbMessageId, payload, response) {
-    await setStatusTag(tbMessageId, response.status);
+    // The exe has the letter now: a tag that cannot be set (moved or deleted message) must not send it again.
+    await setStatusTag(tbMessageId, response.status).catch((e) => warn(`Címke nem állítható: ${payload.subject}: ${e.message}`));
     if (!isTerminal(response.status)) {
       const open = await getState('openJobs', {});
       open[response.jobId] = { tbMessageId, messageId: payload.messageId, subject: payload.subject, since: now() };
@@ -174,6 +178,13 @@ export function createAgent({ messenger, fetch, log = console, now = () => Date.
     }
     await addHistory({ at: now(), jobId: response.jobId, ruleId: response.ruleId, status: response.status, subject: payload.subject, duplicate: Boolean(response.duplicate) });
     info(`Beküldve: ${payload.subject} -> feladat ${response.jobId} (${response.status}${response.duplicate ? ', már ismert' : ''}).`);
+  }
+
+  /** A letter that will not be processed must be visible: tag and history entry. */
+  async function notSubmitted(tbMessageId, subject, reason) {
+    warn(`Nem küldhető be: ${subject}: ${reason}`);
+    await setStatusTag(tbMessageId, 'failed').catch(() => {});
+    await addHistory({ at: now(), status: 'failed', subject: subject ?? '', error: reason });
   }
 
   async function enqueueOutbox(tbMessageId, payload, error) {
@@ -202,7 +213,7 @@ export function createAgent({ messenger, fetch, log = console, now = () => Date.
           info(`Nem illeszkedik egyik szabályra sem (az exe döntése): ${payload.subject}`);
           return 'no-match';
         }
-        warn(`Az EfMailAgent elutasította a levelet (HTTP ${error.status}): ${payload.subject}: ${error.message}`);
+        await notSubmitted(tbMessageId, payload.subject, `az EfMailAgent elutasította (HTTP ${error.status}): ${error.message}`);
         return 'rejected';
       }
       return enqueueOutbox(tbMessageId, payload, error);
@@ -212,7 +223,7 @@ export function createAgent({ messenger, fetch, log = console, now = () => Date.
   async function submitMessage(header, folder, { source, ruleId } = {}) {
     const payload = await createPayload(header, folder, source ?? 'auto', ruleId);
     if (!payload.messageId) {
-      warn(`A levélnek nincs Message-ID fejléce, nem küldhető be: ${header.subject}`);
+      await notSubmitted(header.id, header.subject, 'a levélnek nincs Message-ID fejléce');
       return 'rejected';
     }
     return submitPayload(header.id, payload);
@@ -245,9 +256,14 @@ export function createAgent({ messenger, fetch, log = console, now = () => Date.
     if (!pending.length) return;
     await setState('pendingMatch', []);
     const matchers = await compiledMatchers();
+    if (!matchers) {
+      await setState('pendingMatch', pending);
+      return;
+    }
     for (const id of pending) {
       const header = await messenger.messages.get(id).catch(() => null);
-      if (header && findBestMatch(header.subject, matchers)) await submitMessage(header, header.folder, { source: 'auto' });
+      if (!header || !findBestMatch(header.subject, matchers)) continue;
+      await submitMessage(header, header.folder, { source: 'auto' }).catch((e) => notSubmitted(id, header.subject, `a Thunderbird nem tudja beolvasni (${e.message})`));
     }
   }
 
@@ -268,7 +284,16 @@ export function createAgent({ messenger, fetch, log = console, now = () => Date.
       const config = await loadConfig(messenger);
       if (!config.enabled || !(await isWatched(folder))) return [];
       const results = [];
-      for await (const header of iterateList(messageList)) results.push(await handleCandidate(header, folder));
+      for await (const header of iterateList(messageList)) {
+        try {
+          results.push(await handleCandidate(header, folder));
+        } catch (error) {
+          // One unreadable message must not stop the others; it is tried once more later.
+          warn(`A levél most nem olvasható, később újra: ${header.subject}: ${error.message}`);
+          await rememberPending(header);
+          results.push('pending');
+        }
+      }
       return results;
     });
   }
@@ -289,7 +314,7 @@ export function createAgent({ messenger, fetch, log = console, now = () => Date.
         await accepted(entry.tbMessageId, entry.payload, response);
       } catch (error) {
         if (error instanceof ApiError && error.kind === 'rejected') {
-          warn(`Kimenő sor: az EfMailAgent nem fogadta el (HTTP ${error.status}): ${entry.payload.subject}`);
+          if (error.status !== 422) await notSubmitted(entry.tbMessageId, entry.payload.subject, `az EfMailAgent nem fogadta el (HTTP ${error.status})`);
           continue; // 400/422: a permanent answer, retrying would not help
         }
         entry.attempts += 1;
@@ -342,6 +367,7 @@ export function createAgent({ messenger, fetch, log = console, now = () => Date.
     return exclusive(async () => {
       if (name === ALARM_MATCHERS) {
         await refreshMatchers().catch((e) => warn(`Szabályok frissítése sikertelen: ${e.message}`));
+        await processPendingMatch().catch((e) => warn(`A függő levelek beküldése sikertelen: ${e.message}`));
       } else if (name === ALARM_POLL) {
         await checkRulesVersion().catch(() => {});
         await flushOutbox().catch((e) => warn(`Kimenő sor feldolgozása sikertelen: ${e.message}`));
@@ -379,8 +405,12 @@ export function createAgent({ messenger, fetch, log = console, now = () => Date.
         scanned += 1;
         if (hasAiTag(header.tags, keys) || !findBestMatch(header.subject, matchers)) continue;
         if (outbox.some((e) => e.payload.messageId === canonicalMessageId(header.headerMessageId))) continue;
-        await submitMessage(header, folder, { source: 'auto' });
-        submitted += 1;
+        try {
+          await submitMessage(header, folder, { source: 'auto' });
+          submitted += 1;
+        } catch (error) {
+          warn(`A visszamenőleges keresés kihagyta ezt a levelet: ${header.subject}: ${error.message}`);
+        }
       }
     }
     if (submitted) info(`Visszamenőleges keresés: ${scanned} levél átnézve, ${submitted} beküldve.`);

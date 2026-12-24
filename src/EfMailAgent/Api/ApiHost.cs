@@ -37,7 +37,7 @@ public static class ApiHost
         {
             // Loopback only: the add-on runs on the same machine; nothing else may reach the API.
             options.Listen(IPAddress.Loopback, settings.Settings.Server.Port);
-            options.Limits.MaxRequestBodySize = ApiGuardMiddleware.MaxBodyBytes;
+            options.Limits.MaxRequestBodySize = Admin.AdminGuardMiddleware.MaxUploadBytes; // the guards set the smaller limits per path
             options.AddServerHeader = false;
         });
 

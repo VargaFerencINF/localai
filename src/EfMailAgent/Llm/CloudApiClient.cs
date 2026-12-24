@@ -69,8 +69,8 @@ public sealed partial class CloudApiClient(string provider, CloudApiSettings set
         return Text(choice?["finish_reason"]) switch
         {
             "stop" => response,
-            "length" or "model_length" => throw new LlmTransportException(LlmErrorKind.Other,
-                $"A válasz nem fért bele a megengedett hosszba ({settings.MaxOutputTokens} token). Emeld meg a válasz hosszának korlátját.") { Billed = response },
+            "length" or "model_length" => throw new LlmTransportException(LlmErrorKind.TooLong,
+                $"A válasz nem fért bele a megengedett hosszba ({settings.MaxOutputTokens} token). Emeld meg a „Leghosszabb válasz” értékét a Beállításokban, majd futtasd újra a levelet.") { Billed = response },
             "sensitive" or "content_filter" => throw new LlmTransportException(LlmErrorKind.Refused, $"A(z) {Name} tartalomszűrője visszautasította a levelet.") { Billed = response },
             var reason => throw new LlmTransportException(LlmErrorKind.Other, $"A(z) {Name} nem adott teljes választ ({reason ?? "ismeretlen ok"}).") { Billed = response },
         };
@@ -202,7 +202,7 @@ public sealed partial class CloudApiClient(string provider, CloudApiSettings set
             }
             var error = body is JsonObject ? body["error"] ?? (response.IsSuccessStatusCode ? null : body) : null;
             if (!response.IsSuccessStatusCode || error is not null)
-                throw Classify(response, Code(error as JsonObject), Message(error as JsonObject).Replace(key, "***", StringComparison.Ordinal));
+                throw Classify(response, Code(error as JsonObject), WithoutLetter(Message(error as JsonObject), payload).Replace(key, "***", StringComparison.Ordinal));
             return body as JsonObject ?? throw new LlmTransportException(LlmErrorKind.Other, $"A(z) {Name} válasza nem értelmezhető.");
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
@@ -213,6 +213,19 @@ public sealed partial class CloudApiClient(string provider, CloudApiSettings set
         {
             throw new LlmTransportException(LlmErrorKind.Unreachable, $"A(z) {Name} nem érhető el. Ellenőrizd a címet, a gép internetkapcsolatát és a tűzfalat.");
         }
+    }
+
+    /// <summary>Some services quote the refused request; a letter must not get into the log or the job error that way.</summary>
+    private static string WithoutLetter(string message, JsonObject? payload)
+    {
+        const int Window = 24;
+        var letter = Text((payload?["messages"] as JsonArray)?.Skip(1).FirstOrDefault()?["content"]) ?? "";
+        for (var i = 0; i + Window <= message.Length; i++)
+        {
+            if (letter.Contains(message.Substring(i, Window), StringComparison.Ordinal))
+                return "(A szolgáltató üzenete a levelet idézi, ezért nem jelenik meg.)";
+        }
+        return message;
     }
 
     private static string Code(JsonObject? error) => Text(error?["type"]) == "invalid_model" ? "invalid_model" : error?["code"]?.ToString() ?? "";

@@ -50,19 +50,41 @@ class ApiError extends Error {
   }
 }
 
-async function api(method, path, body) {
+/** Tells that the program does not answer, so that an old page is not taken for the present state. */
+let lastContact = new Date();
+let offlineTimer = null;
+function connection(ok) {
+  if (ok) lastContact = new Date();
+  if (ok === (offlineTimer === null)) return;
+  $('offline').hidden = ok;
+  if (ok) {
+    clearInterval(offlineTimer);
+    offlineTimer = null;
+    return;
+  }
+  $('offline-text').textContent = `Az itt látható adatok ekkoriak: ${formatDate(lastContact)}. Ha a program leállt, indítsd el újra a Start menüből.`;
+  offlineTimer = setInterval(() => api('GET', '/session').catch(() => {}), 5000);
+}
+
+async function api(method, path, body, signal) {
   const binary = body instanceof Blob;
   const response = await fetch(`/admin/api${path}`, {
     method,
     credentials: 'same-origin',
     headers: { 'X-EfMailAgent-Admin': '1', ...(body !== undefined ? { 'Content-Type': binary ? 'application/zip' : 'application/json' } : {}) },
     body: body === undefined ? undefined : binary ? body : JSON.stringify(body),
+    signal,
+  }).catch((error) => {
+    if (error.name === 'AbortError') throw error;
+    connection(false);
+    throw new ApiError(0, { error: 'A program nem érhető el. Lehet, hogy leállt.' });
   });
+  connection(true);
   const text = await response.text();
   let json = null;
   try { json = text ? JSON.parse(text) : null; } catch { json = null; }
   if (response.status === 401 && path !== '/login') {
-    showLogin();
+    showLogin('Lejárt a belépés. Add meg újra a tokent; a félbehagyott oldal ott folytatódik, ahol voltál.');
     throw new ApiError(401, { error: 'A munkamenet lejárt, jelentkezz be újra.' });
   }
   if (!response.ok) throw new ApiError(response.status, json);
@@ -71,6 +93,7 @@ async function api(method, path, body) {
 
 function toast(message, kind = 'info', ms = 4000) {
   const node = el('div', { class: `toast ${kind}`, role: 'status', text: message });
+  (document.querySelector('dialog[open]') ?? document.body).append($('toasts')); // an open dialog covers everything else
   $('toasts').append(node);
   while ($('toasts').children.length > 3) $('toasts').firstChild.remove();
   setTimeout(() => node.remove(), ms);
@@ -80,6 +103,16 @@ function formatDate(value) {
   if (!value) return '–';
   const d = new Date(value);
   return Number.isNaN(d.getTime()) ? String(value) : d.toLocaleString('hu-HU', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+
+const seconds = (ms) => `${(ms / 1000).toLocaleString('hu-HU', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} mp`;
+const providerName = (id) => PROVIDERS[id] ?? id;
+
+/** Redraws a part of the page; the control that had the keyboard focus (data-key) gets it back. */
+function keepFocus(root, draw) {
+  const key = root.contains(document.activeElement) ? document.activeElement.dataset.key : null;
+  draw();
+  if (key) root.querySelector(`[data-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
 }
 
 function badge(status, labels = STATUS_LABELS) {
@@ -110,7 +143,12 @@ const COLUMN_LABELS = {
   kert_szallitasi_datum: 'Szállítás', megjegyzes: 'Megjegyzés', bizonyossag: 'Bizonyosság', levelbeli_partnerkod: 'Partnerkód a levélben', levelbeli_cikkszam: 'Cikkszám a levélben',
 };
 
-const shown = (value) => (typeof value === 'number' ? value.toLocaleString('hu-HU') : cellText(value));
+/** As it is in the CSV: nothing is rounded, and only amounts are grouped (a number can also be an order number). */
+function shown(value, name) {
+  if (typeof value === 'boolean') return value ? 'igen' : 'nem';
+  if (typeof value !== 'number') return cellText(value);
+  return value.toLocaleString('hu-HU', { maximumFractionDigits: 20, useGrouping: ['mennyiseg', 'egysegar'].includes(name) });
+}
 
 /** The rows as an order: what is the same for every row stands above, empty columns are left out. */
 function rowsTable(columns, rows) {
@@ -126,7 +164,7 @@ function rowsTable(columns, rows) {
   const cell = (row, n) => {
     const v = row.values ?? {};
     const unit = isOrder ? { mennyiseg: v.mennyisegi_egyseg, egysegar: v.penznem }[n] : null;
-    const text = shown(v[n]);
+    const text = shown(v[n], n);
     return el('td', { class: typeof v[n] === 'number' ? 'num nowrap' : n === 'cikkszam' ? 'nowrap' : n === 'cikk_megnevezes' ? 'item' : '' }, text ? `${text}${unit ? ` ${unit}` : ''}` : el('span', { class: 'muted', text: '–' }),
       isOrder && n === 'cikk_megnevezes' && v.eredeti_szoveg && v.eredeti_szoveg !== v[n] ? el('div', { class: 'small muted', text: `„${v.eredeti_szoveg}”` }) : null,
       isOrder && n === 'cikk_megnevezes' && v.megjegyzes ? el('div', { class: 'small', text: `Megjegyzés: ${v.megjegyzes}` }) : null,
@@ -151,19 +189,26 @@ function codeBlock(title, text, open = false) {
 
 // ---------- login ----------
 
-function showLogin() {
-  stopTimers();
-  hasUnsavedChanges = () => false;
+/** After an expired login the page stays in the background as it was, with everything typed into it. */
+function showLogin(reason = '') {
+  if (!$('login').hidden) return;
+  for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
   $('app').hidden = true;
-  closeDrawer();
   $('login').hidden = false;
+  $('login-error').textContent = reason;
   $('login-token').focus();
 }
 
-async function showApp() {
+function forgetPage() {
+  leavePage();
+  hasUnsavedChanges = () => false;
+  $('page').textContent = '';
+}
+
+function showApp() {
   $('login').hidden = true;
   $('app').hidden = false;
-  route();
+  if (!$('page').childElementCount) route();
 }
 
 $('login-form').addEventListener('submit', async (event) => {
@@ -191,9 +236,9 @@ $('quit').addEventListener('click', async () => {
     toast(error.message, 'error', 8000);
     return;
   }
-  hasUnsavedChanges = () => false;
-  stopTimers();
+  forgetPage();
   closeDrawer();
+  connection(true);
   $('app').hidden = true;
   $('login').hidden = true;
   $('stopped').hidden = false;
@@ -201,8 +246,8 @@ $('quit').addEventListener('click', async () => {
 
 $('logout').addEventListener('click', async () => {
   if (!confirmLeave()) return;
-  hasUnsavedChanges = () => false;
   await api('POST', '/logout').catch(() => {});
+  forgetPage();
   showLogin();
 });
 
@@ -210,16 +255,28 @@ $('logout').addEventListener('click', async () => {
 
 const PAGES = { attekintes: renderOverview, szabalyok: renderRules, tesztkonzol: renderTestConsole, teljesitmeny: renderPerf, beallitasok: renderSettings, naplo: renderLogs };
 const UNSAVED = 'A módosítások nincsenek mentve. Biztosan továbblépsz?';
-let timers = [];
 let cleanups = [];
 /** Set by a page with an editor; navigation away asks before unsaved changes are lost. */
 let hasUnsavedChanges = () => false;
 
-function stopTimers() {
-  timers.forEach(clearInterval);
-  timers = [];
+function leavePage() {
   cleanups.forEach((fn) => fn());
   cleanups = [];
+}
+
+/** Repeats a refresh while the page is shown; the next one starts only after the last has finished. */
+function every(ms, container, refresh) {
+  let timer;
+  let stopped = false;
+  const next = () => {
+    timer = setTimeout(async () => {
+      if (!$('app').hidden) await refresh().catch(() => {});
+      if (!stopped && container.isConnected) next();
+    }, ms);
+  };
+  const stop = () => { stopped = true; clearTimeout(timer); };
+  if (container.isConnected) { cleanups.push(stop); next(); }
+  return stop;
 }
 
 /** Registers a document event listener that is removed when the page is left. */
@@ -233,18 +290,24 @@ function confirmLeave() {
 }
 
 function route() {
-  stopTimers();
+  closeDrawer();
+  leavePage();
   hasUnsavedChanges = () => false;
   const [name, ...rest] = (location.hash.replace(/^#\/?/, '').split('?')[0] || 'attekintes').split('/');
   const page = PAGES[name] ? name : 'attekintes';
-  for (const link of document.querySelectorAll('.topbar nav a')) link.classList.toggle('active', link.dataset.page === page);
+  for (const link of document.querySelectorAll('.topbar nav a')) {
+    link.classList.toggle('active', link.dataset.page === page);
+    if (link.dataset.page === page) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
+  }
   document.querySelector('.topbar nav a.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  const container = $('page');
-  container.textContent = '';
+  // A container of its own: what a slow answer draws for a page already left goes nowhere.
+  const container = el('div');
+  $('page').replaceChildren(container);
   PAGES[page](container, rest.map(decodeURIComponent)).catch((error) => {
-    if (error.status !== 401) container.append(el('div', { class: 'card' }, messageList([error.message])));
+    if (error.status === 401) container.remove(); // drawn again after the login
+    else container.append(el('div', { class: 'card' }, messageList([error.message]), el('button', { type: 'button', onclick: route }, 'Újra')));
   });
-  container.focus({ preventScroll: true });
+  $('page').focus({ preventScroll: true });
 }
 
 window.addEventListener('hashchange', (event) => {
@@ -261,13 +324,21 @@ window.addEventListener('beforeunload', (event) => { if (hasUnsavedChanges()) ev
 async function renderOverview(container, args) {
   const params = new URLSearchParams(location.hash.split('?')[1] ?? '');
   let filter = params.get('allapot') ?? args[0] ?? '';
+  let limit = 50;
+  let run = 0;
+  const setFilter = (value) => {
+    filter = value;
+    limit = 50;
+    history.replaceState(null, '', `#/attekintes${value ? `?allapot=${value}` : ''}`);
+    refresh().catch(() => {});
+  };
   const headline = el('h1', { text: 'Áttekintés' });
   const cards = el('div', { class: 'grid-cards route', 'aria-label': 'A levelek útja a programban' });
   const chips = el('div', { class: 'chips' });
   const table = el('div');
   const banner = el('div');
   container.append(
-    el('div', { class: 'page-header overview-header' }, headline, el('button', { type: 'button', onclick: () => refresh() }, 'Frissítés')),
+    el('div', { class: 'page-header overview-header' }, headline, el('button', { type: 'button', onclick: () => refresh().catch(() => {}) }, 'Frissítés')),
     banner,
     cards,
     el('div', { class: 'list-header' }, el('h2', { text: 'Levelek' }), chips),
@@ -278,60 +349,71 @@ async function renderOverview(container, args) {
     const total = Object.values(counts).reduce((a, b) => a + b, 0);
     for (const [value, label] of [['', 'Mind'], ['queued', 'Sorban'], ['processing', 'Feldolgozás alatt'], ['done', 'Kész'], ['needs_review', 'Ellenőrzendő'], ['failed', 'Hiba']]) {
       const count = value ? counts[value] ?? 0 : total;
-      chips.append(el('button', { type: 'button', class: `chip ${filter === value ? 'active' : ''}`, onclick: () => { filter = value; refresh(); } }, label, ' ', el('span', { class: 'count', text: `(${count})` })));
+      chips.append(el('button', { type: 'button', class: `chip ${filter === value ? 'active' : ''}`, 'aria-pressed': String(filter === value), dataset: { key: `chip-${value}` }, onclick: () => setFilter(value) }, label, ' ', el('span', { class: 'count', text: `(${count})` })));
     }
   };
 
   async function refresh() {
-    const [overview, jobs] = await Promise.all([api('GET', '/overview'), api('GET', `/jobs?limit=50${filter ? `&status=${filter}` : ''}`)]);
+    const mine = ++run;
+    const [overview, jobs] = await Promise.all([api('GET', '/overview'), api('GET', `/jobs?limit=${limit}${filter ? `&status=${filter}` : ''}`)]);
+    if (mine === run && container.isConnected) keepFocus(container, () => draw(overview, jobs));
+  }
+
+  const resume = async () => {
+    try { await api('POST', '/llm/resume'); await refresh(); } catch (error) { toast(error.message, 'error', 8000); }
+  };
+  const listLink = (status, text) => el('a', { href: `#/attekintes?allapot=${status}`, dataset: { key: `link-${status}` }, onclick: (e) => { e.preventDefault(); setFilter(status); } }, text);
+
+  function draw(overview, jobs) {
     $('version').textContent = `v${overview.version}`;
     banner.textContent = '';
-    if (!overview.llm.reachable || (overview.llm.provider !== 'mock' && !overview.llm.model)) {
+    if (!overview.llm.substitute && (!overview.llm.reachable || noModel(overview.llm))) {
       banner.append(el('div', { class: 'banner warn', id: 'setup-banner' },
         el('div', {}, el('strong', { text: overview.llm.reachable ? 'Nincs kiválasztva AI modell.' : 'Az AI nem érhető el.' }),
           el('p', { text: overview.llm.reachable
             ? 'Add meg a Beállítások oldalon, melyik modellel dolgozzon a program.'
             
             : overview.llm.cloud ? `A beérkező levelek a sorban várnak. ${overview.llm.error ?? ''}` : 'A beérkező levelek a sorban várnak, amíg az AI el nem érhető. Indítsd el az Ollamát / LM Studiót, vagy add meg a helyes címet és modellt a Beállítások oldalon.' })),
-        el('a', { class: 'button primary', href: '#/beallitasok' }, 'Beállítások megnyitása')));
+        el('a', { class: 'button primary', href: '#/beallitasok', dataset: { key: 'settings' } }, 'Beállítások megnyitása')));
     }
     if (overview.llm.substitute) {
       banner.append(el('div', { class: 'banner warn', id: 'substitute-banner' }, el('div', {}, el('strong', { text: `Most a tartalék dolgozik: ${PROVIDERS[overview.llm.substitute.provider] ?? overview.llm.substitute.provider}.` }), el('p', { text: overview.llm.substitute.reason })),
-        el('button', { type: 'button', onclick: async () => { await api('POST', '/llm/resume'); await refresh(); } }, 'Vissza a beállítottra')));
+        el('button', { type: 'button', dataset: { key: 'resume' }, onclick: resume }, 'Vissza a beállítottra')));
     }
     if (overview.llm.pause) {
       const { message, until } = overview.llm.pause;
       banner.append(el('div', { class: 'banner warn', id: 'pause-banner' },
         el('div', {}, el('strong', { text: 'A feldolgozás szünetel, a levelek a sorban várnak.' }),
           el('p', { text: `${message}${until ? ` Automatikus folytatás: ${formatDate(until)}.` : ''}` })),
-        el('button', { type: 'button', onclick: async () => { await api('POST', '/llm/resume'); await refresh(); } }, 'Folytatás most')));
+        el('button', { type: 'button', dataset: { key: 'resume' }, onclick: resume }, 'Folytatás most')));
     }
     if (overview.llm.warning) banner.append(el('div', { class: 'banner warn', id: 'login-banner' }, el('p', { text: overview.llm.warning })));
     headline.textContent = overviewHeadline(overview);
     cards.textContent = '';
-    const llmState = overview.llm.reachable ? 'ok' : 'error';
+    const { substitute } = overview.llm;
+    const llmState = substitute ? 'warn' : overview.llm.reachable && !noModel(overview.llm) ? 'ok' : 'error';
     const review = overview.counts.needs_review ?? 0;
+    const failed = overview.counts.failed ?? 0;
+    const total = Object.values(overview.counts).reduce((a, b) => a + b, 0);
     const queue = station('Várósor', overview.llm.pause ? 'error' : overview.queueLength > 0 ? 'warn' : 'ok', overview.queueLength ? `${overview.queueLength} levél` : 'üres',
       overview.llm.pause ? 'A feldolgozás szünetel.' : overview.llm.outage ? 'A feldolgozás szünetel, amíg az AI nem érhető el.' : overview.queueLength ? 'várakozik vagy fut' : 'Nincs várakozó levél.');
-    queue.classList.toggle('busy', overview.queueLength > 0 && overview.llm.reachable && !overview.llm.pause && !overview.llm.outage);
+    queue.classList.toggle('busy', overview.queueLength > 0 && (overview.llm.reachable || substitute) && !overview.llm.pause && !overview.llm.outage);
     // In the order a letter passes them.
     cards.append(waterline(),
       station('Thunderbird bővítmény', overview.addon.ok ? 'ok' : 'warn', overview.addon.ok ? 'rendben' : 'telepítendő', addonDetail(overview.addon)),
-      station('Szabályok', overview.rules.invalid.length ? 'error' : 'ok', `${overview.rules.enabled} bekapcsolva`,
-        overview.rules.invalid.length ? `Hibás: ${overview.rules.invalid.join(', ')}` : `${overview.rules.valid} érvényes szabály`),
+      station('Szabályok', overview.rules.invalid.length || !overview.rules.enabled ? 'error' : 'ok', `${overview.rules.enabled} bekapcsolva`,
+        overview.rules.invalid.length ? `Hibás: ${overview.rules.invalid.join(', ')}` : overview.rules.enabled ? `${overview.rules.valid} érvényes szabály` : 'Így egyetlen levél sem kerül feldolgozásra.'),
       queue,
-      station('AI', llmState, overview.llm.reachable ? 'elérhető' : 'nem érhető el',
-        [PROVIDERS[overview.llm.provider] ?? overview.llm.provider, overview.llm.model, overview.llm.error].filter(Boolean).join(', ')),
-      station('Ellenőrzendő', review > 0 ? 'warn' : 'ok', review ? `${review} levél` : 'nincs',
-        review ? el('a', { href: '#/attekintes?allapot=needs_review', onclick: () => { filter = 'needs_review'; } }, 'Ellenőrzendők megnyitása') : 'Minden levél egyértelmű volt.'));
+      station('AI', llmState, substitute ? 'tartalék' : !overview.llm.reachable ? 'nem érhető el' : noModel(overview.llm) ? 'nincs modell' : 'elérhető',
+        substitute ? providerName(substitute.provider) : [providerName(overview.llm.provider), overview.llm.model, overview.llm.error].filter(Boolean).join(', ')),
+      station('Ellenőrzendő', review + failed > 0 ? 'warn' : 'ok', review ? `${review} levél` : 'nincs',
+        review + failed ? el('span', {}, review ? listLink('needs_review', 'Ellenőrzendők megnyitása') : null, review && failed ? el('br') : null, failed ? listLink('failed', `${failed} hibás levél`) : null)
+          : total ? 'Minden levél egyértelmű volt.' : 'Még nem volt levél.'));
     drawChips(overview.counts);
-    // Keep the keyboard focus on the same job when the list is redrawn (auto refresh every 10 s).
-    const focusedId = document.activeElement?.closest?.('#page tr[data-id]')?.dataset.id;
-    drawJobs(jobs);
-    if (focusedId) table.querySelector(`tr[data-id="${CSS.escape(focusedId)}"]`)?.focus({ preventScroll: true });
+    drawJobs(jobs, filter ? overview.counts[filter] ?? 0 : total);
   }
 
-  function drawJobs(jobs) {
+  function drawJobs(jobs, total) {
     table.textContent = '';
     if (!jobs.length) {
       table.append(el('div', { class: 'empty', text: filter ? 'Nincs ilyen állapotú levél.' : 'Még nem érkezett levél. Küldj egyet „Előrendelés” tárggyal a figyelt postafiókba, vagy próbáld ki a Tesztkonzolt.' }));
@@ -341,31 +423,37 @@ async function renderOverview(container, args) {
     table.append(el('div', { class: 'table-wrap' }, el('table', { class: 'jobs' },
       el('colgroup', {}, ['c-date', 'c-letter', 'c-rows', 'c-status'].map((c) => el('col', { class: c }))),
       el('thead', {}, el('tr', {}, ...['Érkezett', 'Levél', 'Tételek', 'Állapot'].map((h) => el('th', { class: h === 'Tételek' ? 'num' : '', text: h })))),
-      el('tbody', {}, jobs.map((job) => el('tr', { class: `clickable ${job.status}`, tabindex: 0, dataset: { id: job.id }, onclick: () => openJob(job.id), onkeydown: (e) => {
-        // preventDefault: otherwise the same Enter would also press the panel's close button, which gets the focus.
-        if (e.key === 'Enter') { e.preventDefault(); openJob(job.id); }
-      } },
+      el('tbody', {}, jobs.map((job) => el('tr', { class: `clickable ${job.status}`, dataset: { id: job.id }, onclick: () => openJob(job.id) },
         el('td', { class: 'nowrap', title: formatDate(job.createdAt), text: shortDate(job.createdAt) }),
-        el('td', {}, el('strong', { class: 'ellipsis', title: job.subject ?? '', text: job.subject || '(nincs tárgy)' }),
+        el('td', {}, el('button', { type: 'button', class: 'open-letter ellipsis', dataset: { key: `job-${job.id}` }, title: job.subject ?? '', text: job.subject || '(nincs tárgy)' }),
           el('span', { class: 'muted ellipsis', title: job.sender ?? '', text: `${senderName(job.sender)}${severalRules ? `, ${job.ruleId}` : ''}` }), job.error ? el('span', { class: 'small error-line ellipsis', title: job.error, text: job.error }) : null),
         el('td', { class: 'num', text: job.rowCount ?? '–' }),
         el('td', {}, badge(job.status), job.attempts > 1 ? el('div', { class: 'small muted', text: `${job.attempts}. kísérlet` }) : null)))))));
+    if (jobs.length < total) {
+      table.append(el('div', { class: 'row more' }, el('span', { class: 'muted', text: `${jobs.length} / ${total} levél látszik` }),
+        el('button', { type: 'button', dataset: { key: 'more' }, onclick: () => { limit += 100; refresh().catch(() => {}); } }, 'Továbbiak betöltése')));
+    }
   }
 
   // After the job panel closes (possibly after a retry) the list is refreshed at once and the row gets the focus back.
   onPageEvent('efm:drawer-closed', async (event) => {
     await refresh().catch(() => {});
     const active = document.activeElement;
-    if (!active || active === document.body || !active.isConnected) table.querySelector(`tr[data-id="${CSS.escape(event.detail.id)}"]`)?.focus();
+    if (!active || active === document.body || !active.isConnected) table.querySelector(`[data-key="${CSS.escape(`job-${event.detail.id}`)}"]`)?.focus();
   });
   await refresh();
-  timers.push(setInterval(() => refresh().catch(() => {}), 10_000));
+  every(10_000, container, refresh);
 }
 
 /** What the operator has to know first, in one sentence. */
-function overviewHeadline({ counts, queueLength, llm }) {
+const noModel = (llm) => llm.provider !== 'mock' && !llm.model;
+
+function overviewHeadline({ counts, queueLength, llm, rules }) {
   const waiting = (counts.needs_review ?? 0) + (counts.failed ?? 0);
   if (llm.pause || llm.outage) return queueLength ? `A feldolgozás áll, ${queueLength} levél várakozik.` : 'A feldolgozás áll.';
+  if (!llm.substitute && !llm.reachable) return queueLength ? `Az AI nem érhető el, ${queueLength} levél várakozik.` : 'Az AI nem érhető el.';
+  if (!llm.substitute && noModel(llm)) return 'Nincs kiválasztva AI modell.';
+  if (!rules.enabled) return 'Egyetlen szabály sincs bekapcsolva.';
   if (waiting) return `${waiting} levél vár rád.`;
   if (queueLength) return `${queueLength} levél feldolgozása folyik.`;
   return Object.values(counts).some((n) => n > 0) ? 'Minden levél rendben van.' : 'Készen áll, várja az első levelet.';
@@ -425,44 +513,79 @@ let drawerJobId = null;
 let drawerOpener = null;
 
 function closeDrawer() {
-  if ($('drawer').hidden) return;
-  $('drawer').hidden = true;
-  $('drawer-backdrop').hidden = true;
-  if (drawerOpener?.isConnected) drawerOpener.focus();
-  drawerOpener = null;
-  if (drawerJobId) document.dispatchEvent(new CustomEvent('efm:drawer-closed', { detail: { id: drawerJobId } }));
-  drawerJobId = null;
+  if ($('drawer').open) $('drawer').close();
 }
 
+$('drawer').addEventListener('close', () => {
+  document.body.append($('toasts'));
+  if (drawerOpener?.isConnected) drawerOpener.focus();
+  drawerOpener = null;
+  const id = drawerJobId;
+  drawerJobId = null;
+  if (id) document.dispatchEvent(new CustomEvent('efm:drawer-closed', { detail: { id } }));
+});
 $('drawer-close').addEventListener('click', closeDrawer);
-$('drawer-backdrop').addEventListener('click', closeDrawer);
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDrawer(); });
+$('drawer').addEventListener('click', (e) => { if (e.target === $('drawer')) closeDrawer(); }); // the backdrop
 
 async function openJob(id) {
   const body = $('drawer-body');
-  body.textContent = '';
-  body.append(el('div', { class: 'row' }, el('span', { class: 'spinner' }), 'Betöltés…'));
-  if ($('drawer').hidden) drawerOpener = document.activeElement;
+  body.replaceChildren(el('div', { class: 'row' }, el('span', { class: 'spinner' }), 'Betöltés…'));
+  $('drawer-title').textContent = 'Levél';
+  if (!$('drawer').open) {
+    drawerOpener = document.activeElement;
+    $('drawer').showModal();
+  }
   drawerJobId = id;
-  $('drawer').hidden = false;
-  $('drawer-backdrop').hidden = false;
   $('drawer-close').focus();
-  const job = await api('GET', `/jobs/${encodeURIComponent(id)}`);
+  let drawn = null;
+  // The panel follows the letter until it is finished.
+  for (;;) {
+    try {
+      const job = await api('GET', `/jobs/${encodeURIComponent(id)}`);
+      if (drawerJobId !== id) return;
+      const state = `${job.status} ${job.attempts} ${job.error}`;
+      if (state !== drawn) {
+        const hadFocus = body.contains(document.activeElement);
+        drawJob(body, job);
+        if (hadFocus) $('drawer-close').focus();
+        drawn = state;
+      }
+      if (job.status !== 'queued' && job.status !== 'processing') return;
+    } catch (error) {
+      if (drawerJobId !== id) return;
+      body.replaceChildren(messageList([error.message]), el('button', { type: 'button', onclick: () => openJob(id) }, 'Újra'));
+      return;
+    }
+    await new Promise((resolve) => { setTimeout(resolve, 2000); });
+    if (drawerJobId !== id) return;
+  }
+}
+
+function drawJob(body, job) {
+  const { id } = job;
+  const waiting = job.status === 'queued' || job.status === 'processing';
   $('drawer-title').textContent = job.subject || '(nincs tárgy)';
   body.textContent = '';
+  const again = async (query, message) => {
+    try {
+      await api('POST', `/jobs/${encodeURIComponent(id)}/retry${query}`);
+      toast(message, 'ok');
+      await openJob(id);
+    } catch (error) { toast(error.message, 'error', 8000); }
+  };
 
   const canRetry = job.status === 'failed' || job.status === 'needs_review';
   const tokens = job.llmModel || job.tokensPerSecond ? `${job.llmModel ?? ''}${job.tokensPerSecond ? `, ${job.tokensPerSecond.toLocaleString('hu-HU')} token/mp` : ''}${job.outputTokens ? `, ${job.promptTokens ?? '?'} + ${job.outputTokens} token` : ''}` : '–';
   add(body,
     el('div', { class: 'row' }, badge(job.status), el('span', { class: 'spacer' }),
-      canRetry ? el('button', { type: 'button', onclick: async () => {
-        await api('POST', `/jobs/${encodeURIComponent(id)}/retry`);
-        toast('A levél újra sorba került.', 'ok');
-        openJob(id);
-      } }, 'Újrafuttatás') : null),
+      job.exportedAt && !waiting ? el('button', { type: 'button', onclick: () => {
+        if (confirm('A levél újra lefut, és a sorai még egyszer bekerülnek a CSV-be.\n\nCsak akkor csináld, ha a korábbi sorokat már kitörölted a fájlból, különben kétszer lesznek benne. Folytatod?')) again('?writeAgain=true', 'A levél újra sorba került, a sorok újra kiíródnak.');
+      } }, 'Sorok újbóli kiírása') : null,
+      canRetry ? el('button', { type: 'button', onclick: () => again('', 'A levél újra sorba került.') }, 'Újrafuttatás') : null),
     job.error ? messageList(job.status === 'failed' ? [job.error] : [], job.status !== 'failed' ? [job.error] : []) : null,
-    job.parsedRows?.length ? rowsTable(Object.keys(job.parsedRows[0].values ?? {}), job.parsedRows) : el('p', { class: 'muted', text: 'Ebből a levélből nem lett tétel.' }),
-    el('dl', { class: 'meta' },
+    waiting ? el('p', { class: 'muted', text: job.status === 'queued' ? 'A levél feldolgozásra vár.' : 'Az AI most dolgozik ezen a levélen.' })
+      : job.parsedRows?.length ? rowsTable(Object.keys(job.parsedRows[0].values ?? {}), job.parsedRows) : el('p', { class: 'muted', text: 'Ebből a levélből nem lett tétel.' }),
+    el('dl', { class: 'meta' }, ...((job.subject ?? '').length > 120 ? meta('Tárgy', job.subject) : []),
       ...(job.originalSender ? [...meta('Eredeti feladó', job.originalSender), ...meta('Továbbította', job.sender)] : meta('Feladó', job.sender)),
       ...meta('Érkezett', formatDate(job.receivedAt)), ...meta('CSV fájl', job.outputFile ?? '–'),
       ...(job.attachmentNames?.length ? meta('Mellékletek', `${job.attachmentNames.join(', ')} (a program csak a levél szövegét olvassa)`) : [])),
@@ -471,7 +594,7 @@ async function openJob(id) {
       ...meta('Azonosító', job.id), ...meta('Szabály', job.ruleId), ...meta('Forrás', job.source === 'manual' ? 'kézi beküldés' : 'automatikus'),
       ...meta('Címzett', job.recipients), ...meta('Message-ID', job.messageId), ...meta('Postafiók, mappa', [job.account, job.folder].filter(Boolean).join(', ')),
       ...meta('Sorba került', formatDate(job.createdAt)), ...meta('Befejeződött', formatDate(job.finishedAt)),
-      ...meta('Kísérletek', job.attempts), ...meta('Feldolgozási idő', job.durationMs ? `${(job.durationMs / 1000).toFixed(1)} mp` : '–'), ...meta('AI modell', tokens),
+      ...meta('Kísérletek', job.attempts), ...meta('Feldolgozási idő', job.durationMs ? seconds(job.durationMs) : '–'), ...meta('AI modell', tokens),
       ...(job.provider ? meta('Szolgáltató', `${PROVIDERS[job.provider] ?? job.provider}${job.costUsd ? `, becsült költség: ${job.costUsd.toLocaleString('hu-HU', { maximumFractionDigits: 5 })} USD` : ''}`) : []))),
     codeBlock('Nyers AI válasz', pretty(job.rawResponse), !job.parsedRows?.length),
     codeBlock('Javító hívás válasza', pretty(job.repairResponse)),
@@ -487,6 +610,9 @@ function meta(label, value) {
 
 async function renderRules(container, args) {
   let rules = await api('GET', '/rules');
+  if (!container.isConnected) return;
+  let drawHead = () => {};
+  let editorRun = 0;
   let selected = args[0] ?? rules.find((r) => !r.isBase)?.folder ?? rules[0]?.folder;
   let currentFile = null;
   let dirty = false;
@@ -501,11 +627,13 @@ async function renderRules(container, args) {
     el('div', { class: 'split' }, list, editor),
     promptPackageCard(() => dirty, async () => { dirty = false; currentFile = null; rules = await api('GET', '/rules'); if (!rules.some((r) => r.folder === selected)) selected = rules.find((r) => !r.isBase)?.folder ?? rules[0]?.folder; drawList(); await drawEditor(); }));
 
-  function drawList() {
+  const drawList = () => keepFocus(list, fillList);
+
+  function fillList() {
     list.textContent = '';
     for (const rule of rules) {
       const toggle = rule.isBase || !rule.valid ? null : el('label', { class: 'switch', title: rule.enabled ? 'Kikapcsolás' : 'Bekapcsolás', onclick: (e) => e.stopPropagation() },
-        el('input', { type: 'checkbox', checked: rule.enabled, onchange: async (e) => {
+        el('input', { type: 'checkbox', checked: rule.enabled, 'aria-label': `${rule.name ?? rule.folder} bekapcsolva`, dataset: { key: `on-${rule.folder}` }, onchange: async (e) => {
           try {
             const result = await api('POST', `/rules/${encodeURIComponent(rule.folder)}/enabled`, { enabled: e.target.checked });
             toast(e.target.checked ? `Bekapcsolva: ${rule.name}` : `Kikapcsolva: ${rule.name}`, 'ok');
@@ -517,8 +645,8 @@ async function renderRules(container, args) {
           await reload();
         } }));
       const state = rule.isBase ? null : !rule.valid ? badge('invalid', { invalid: 'hibás' }) : !rule.enabled ? badge('disabled', { disabled: 'kikapcsolva' }) : null;
-      list.append(el('div', { class: `rule-item ${rule.folder === selected ? 'active' : ''}`, tabindex: 0, onclick: () => select(rule.folder), onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); select(rule.folder); } } },
-        el('div', { class: 'title' }, el('strong', { title: rule.name ?? rule.folder, text: rule.name ?? rule.folder }),
+      list.append(el('div', { class: `rule-item ${rule.folder === selected ? 'active' : ''}`, onclick: () => select(rule.folder) },
+        el('div', { class: 'title' }, el('button', { type: 'button', class: 'open-rule', 'aria-current': rule.folder === selected ? 'true' : null, dataset: { key: `rule-${rule.folder}` }, title: rule.name ?? rule.folder, text: rule.name ?? rule.folder }),
           el('span', { class: 'small muted', text: rule.isBase ? 'minden szabály elé kerül' : `${rule.folder}${rule.priority !== null ? `, prioritás ${rule.priority}` : ''} ` }), state),
         toggle));
     }
@@ -527,6 +655,7 @@ async function renderRules(container, args) {
   async function reload() {
     rules = await api('GET', '/rules');
     drawList();
+    drawHead();
   }
 
   function select(folder) {
@@ -540,6 +669,8 @@ async function renderRules(container, args) {
   }
 
   async function drawEditor() {
+    const mine = ++editorRun;
+    drawHead = () => {};
     editor.textContent = '';
     const rule = rules.find((r) => r.folder === selected);
     if (!rule) {
@@ -548,7 +679,8 @@ async function renderRules(container, args) {
     }
     currentFile ??= rule.files[0]?.path ?? (rule.isBase ? 'system.md' : 'rule.yaml');
 
-    const tabs = el('div', { class: 'tabs' }, rule.files.map((f) => el('button', { type: 'button', class: `tab ${f.path === currentFile ? 'active' : ''}`, onclick: () => {
+    const file = currentFile;
+    const tabs = el('div', { class: 'tabs' }, rule.files.map((f) => el('button', { type: 'button', class: `tab ${f.path === currentFile ? 'active' : ''}`, 'aria-current': f.path === currentFile ? 'true' : null, onclick: () => {
       if (dirty && !confirm(UNSAVED)) return;
       currentFile = f.path;
       dirty = false;
@@ -556,7 +688,7 @@ async function renderRules(container, args) {
     } }, f.path, el('span', { class: 'kind', text: FILE_KINDS[f.kind] ?? '' }))));
 
     const textarea = el('textarea', { class: 'code', spellcheck: 'false', 'aria-label': currentFile });
-    const status = el('div');
+    const status = el('div', { role: 'status' });
     const fileInfo = rule.files.find((f) => f.path === currentFile);
     try {
       textarea.value = (await api('GET', `/rules/${encodeURIComponent(rule.folder)}/file?path=${encodeURIComponent(currentFile)}`)).content;
@@ -564,9 +696,14 @@ async function renderRules(container, args) {
       textarea.value = '';
       status.append(messageList([], [error.status === 404 ? 'A fájl még nem létezik; mentéskor létrejön.' : error.message]));
     }
+    if (mine !== editorRun || !container.isConnected) return;
     textarea.addEventListener('input', () => { dirty = true; });
+    let leaving = false;
+    textarea.addEventListener('focus', () => { leaving = false; });
     textarea.addEventListener('keydown', (e) => {
-      if (e.key === 'Tab') {
+      // Tab indents; Shift+Tab, or Esc and then Tab, leaves the field.
+      if (e.key === 'Escape') { leaving = true; return; }
+      if (e.key === 'Tab' && !e.shiftKey && !leaving) {
         e.preventDefault();
         const start = textarea.selectionStart;
         textarea.setRangeText('  ', start, textarea.selectionEnd, 'end');
@@ -577,9 +714,10 @@ async function renderRules(container, args) {
 
     async function save() {
       status.textContent = '';
+      const content = textarea.value;
       try {
-        const result = await api('PUT', `/rules/${encodeURIComponent(rule.folder)}/file?path=${encodeURIComponent(currentFile)}`, { content: textarea.value });
-        dirty = false;
+        const result = await api('PUT', `/rules/${encodeURIComponent(rule.folder)}/file?path=${encodeURIComponent(file)}`, { content });
+        if (mine === editorRun) dirty = textarea.value !== content; // typed on while it was being saved
         status.append(messageList(result.errors, result.warnings, 'Mentve. A szabályok újratöltve.'));
         await reload();
       } catch (error) {
@@ -588,6 +726,15 @@ async function renderRules(container, args) {
       }
     }
 
+    const head = el('div');
+    drawHead = () => {
+      const now = rules.find((x) => x.folder === rule.folder) ?? rule;
+      head.textContent = '';
+      add(head, el('div', { class: 'row' }, el('h2', { text: now.name ?? now.folder }), el('span', { class: 'spacer' }),
+        now.isBase ? null : now.valid ? badge(now.enabled ? 'valid' : 'disabled', { valid: 'érvényes', disabled: 'kikapcsolva' }) : badge('invalid', { invalid: 'hibás' })),
+      now.errors?.length || now.warnings?.length ? messageList(now.errors, now.warnings) : null);
+    };
+    drawHead();
     const actions = el('div', { class: 'row' },
       el('button', { type: 'button', class: 'primary', onclick: save }, 'Mentés'),
       rule.isBase ? null : el('button', { type: 'button', onclick: () => { location.hash = `#/tesztkonzol/${encodeURIComponent(rule.id ?? rule.folder)}`; } }, 'Tesztelés a Tesztkonzolban'),
@@ -599,6 +746,7 @@ async function renderRules(container, args) {
           await api('DELETE', `/rules/${encodeURIComponent(rule.folder)}/file?path=${encodeURIComponent(currentFile)}`);
           toast('Skill törölve.', 'ok');
           currentFile = null;
+          dirty = false;
           await reload();
           drawEditor();
         } catch (error) {
@@ -608,19 +756,18 @@ async function renderRules(container, args) {
       rule.isBase || !rule.valid ? null : el('button', { type: 'button', onclick: () => newRuleDialog(rule) }, 'Másolat készítése'));
 
     add(editor,
-      el('div', { class: 'row' }, el('h2', { text: rule.name ?? rule.folder }), el('span', { class: 'spacer' }),
-        rule.isBase ? null : rule.valid ? badge(rule.enabled ? 'valid' : 'disabled', { valid: 'érvényes', disabled: 'kikapcsolva' }) : badge('invalid', { invalid: 'hibás' })),
-      rule.errors?.length || rule.warnings?.length ? messageList(rule.errors, rule.warnings) : null,
-      tabs, textarea, status, actions);
+      head, tabs, textarea, status, actions, el('p', { class: 'muted small', text: 'Mentés: Ctrl+S. Billentyűzettel kilépés a szövegből: Shift+Tab, vagy Esc, majd Tab.' }));
   }
 
   async function addSkillDialog(rule) {
+    if (dirty && !confirm(UNSAVED)) return;
     const name = prompt('Az új skill fájl neve (pl. cikklista.md):', 'uj-skill.md');
     if (!name) return;
     try {
       const result = await api('POST', `/rules/${encodeURIComponent(rule.folder)}/skills`, { fileName: name.trim(), content: `Ide írd a(z) ${name.trim()} tartalmát (pl. egy lista: név;kód soronként).\n` });
       toast('Skill hozzáadva a szabályhoz.', 'ok');
       currentFile = result.path;
+      dirty = false;
       await reload();
       drawEditor();
     } catch (error) {
@@ -629,6 +776,7 @@ async function renderRules(container, args) {
   }
 
   async function newRuleDialog(copyFrom) {
+    if (dirty && !confirm(UNSAVED)) return;
     const id = prompt(copyFrom ? `Az új szabály azonosítója (a(z) "${copyFrom.name}" másolata):` : 'Az új szabály azonosítója (kisbetű, szám, -, _; pl. arajanlat):', copyFrom ? `${copyFrom.folder}-masolat` : '');
     if (!id) return;
     const name = prompt('Az új szabály neve (magyarul, pl. Árajánlatkérés feldolgozás):', copyFrom ? `${copyFrom.name} (másolat)` : '');
@@ -742,7 +890,7 @@ async function renderTestConsole(container, args) {
   const result = el('div', { class: 'stack' }, el('div', { class: 'card empty', text: 'Válassz szabályt, tölts be egy minta e-mailt vagy másolj be egyet, majd kattints a Futtatás gombra. Semmi nem kerül a sorba és a CSV-be.' }));
 
   sampleSelect.addEventListener('change', () => {
-    const sample = samples[Number(sampleSelect.value)];
+    const sample = sampleSelect.value === '' ? null : samples[Number(sampleSelect.value)];
     if (!sample) return;
     subject.value = sample.subject ?? '';
     from.value = sample.from ?? '';
@@ -768,10 +916,10 @@ async function renderTestConsole(container, args) {
     if (!ruleSelect.value) { toast('Nincs érvényes szabály.', 'warn'); return; }
     run.disabled = true;
     const started = Date.now();
-    const timer = el('span', { text: '0 s' });
+    const timer = el('span', { text: '0 mp' });
     result.textContent = '';
     result.append(el('div', { class: 'card row' }, el('span', { class: 'spinner' }), 'Az AI dolgozik… ', timer));
-    const tick = setInterval(() => { timer.textContent = `${Math.round((Date.now() - started) / 1000)} s`; }, 500);
+    const tick = setInterval(() => { timer.textContent = `${Math.round((Date.now() - started) / 1000)} mp`; }, 500);
     try {
       const r = await api('POST', '/test', { ruleId: ruleSelect.value, subject: subject.value, from: from.value, body: body.value });
       result.textContent = '';
@@ -786,10 +934,10 @@ async function renderTestConsole(container, args) {
   });
 
   function drawResult(r) {
-    const seconds = (r.durationMs / 1000).toFixed(1);
+    const summary = `${providerName(r.provider)}${r.model ? `, ${r.model}` : ''}, ${seconds(r.durationMs)}`;
     if (!r.ok) {
       result.append(el('div', { class: 'card' }, el('h2', { text: 'Az AI nem válaszolt' }), messageList([r.transportError]),
-        el('p', { class: 'muted', text: `${r.provider}${r.model ? `, ${r.model}` : ''}, ${seconds} s` })));
+        el('p', { class: 'muted', text: summary })));
       return;
     }
     const verdict = r.valid
@@ -798,7 +946,7 @@ async function renderTestConsole(container, args) {
     result.append(
       el('div', { class: 'card' },
         el('div', { class: 'row' }, el('h2', { text: 'Eredmény' }), el('span', { class: 'spacer' }), badge(r.status),
-          el('span', { class: 'muted small', text: `${r.provider}${r.model ? `, ${r.model}` : ''}, ${seconds} s${r.repairResponse ? ', javító hívással' : ''}` })),
+          el('span', { class: 'muted small', text: `${summary}${r.repairResponse ? ', javító hívással' : ''}` })),
         verdict,
         el('p', { class: 'muted small', text: `Eredeti feladó: ${r.originalSender ?? 'nem azonosítható'}${r.bodyTruncated ? ', a levél törzse le lett vágva' : ''}` }),
         r.valid ? rowsTable(r.columns, r.rows) : null),
@@ -813,8 +961,19 @@ async function renderTestConsole(container, args) {
 
 // ---------- Beállítások ----------
 
+/** The server names a setting as in appsettings.json; here it is called as on the page. */
+const SETTING_LABELS = { Port: 'Port', TimeoutSeconds: 'Időkorlát', Temperature: 'Temperature', NumCtx: 'Kontextus', BaseUrl: 'Szerver címe', Model: 'Modell', MaxOutputTokens: 'Leghosszabb válasz',
+  MonthlyBudgetUsd: 'Havi költségplafon', Prices: 'Bemenet és kimenet ára', Delimiter: 'Elválasztó', DecimalSeparator: 'Tizedesjel', Encoding: 'Kódolás', LockRetrySeconds: 'Zárolt fájl: várakozás',
+  MockDir: 'Mock válaszok mappája', MockDelayMs: 'Mock késleltetés', Output: 'Kimeneti mappa' };
+const settingsError = (text) => text.replace(/\b(?:Server|Llm|Csv|Paths)(?:\.\w+)?\.(\w+)\b/g, (all, name) => (SETTING_LABELS[name] ? `„${SETTING_LABELS[name]}”` : all))
+  .replace(/'(\w+)' szolgáltatónál/g, (all, id) => (PROVIDERS[id] ? `„${PROVIDERS[id]}” szolgáltatónál` : all));
+
+
 async function renderSettings(container) {
   const [s, rules] = await Promise.all([api('GET', '/settings'), api('GET', '/rules')]);
+  if (!container.isConnected) return;
+  let dirty = false;
+  hasUnsavedChanges = () => dirty;
   const field = (label, input, hint) => el('label', { class: 'field' }, el('span', {}, label, hint ? el('span', { class: 'hint', text: ` – ${hint}` }) : null), input);
   const input = (id, value, attrs = {}) => el('input', { id, value: value ?? '', ...attrs });
 
@@ -841,7 +1000,7 @@ async function renderSettings(container) {
   const output = input('set-output', s.outputFolder);
   const port = input('set-port', s.port, { type: 'number', min: 1, max: 65535 });
   const llmStatus = el('div');
-  const saveStatus = el('div');
+  const saveStatus = el('div', { role: 'status' });
 
   const updateMock = () => { mockFields.hidden = provider.value !== 'mock'; baseUrl.disabled = provider.value === 'mock'; };
   provider.addEventListener('change', updateMock);
@@ -897,6 +1056,7 @@ async function renderSettings(container) {
         el('div', { class: 'form-grid' }, field('Modell', modelInput), list, field('Havi költségplafon (USD)', budget, '0 = nincs'),
           field('Bemenet ára (USD)', inputPrice, '1 millió token'), field('Kimenet ára (USD)', outputPrice, '1 millió token'), field('Leghosszabb válasz (token)', max)),
         el('p', { class: 'muted small', text: 'Az árakból csak a becsült költség készül. A plafont elérve a feldolgozás a következő hónapig megáll.' })),
+      budgetMissing: () => budget.value.trim() === '',
       payload: () => ({ model: modelInput.value, maxOutputTokens: Number(max.value), monthlyBudgetUsd: Number(budget.value), inputPrice: number(inputPrice), outputPrice: number(outputPrice), baseUrl: url?.value ?? null }),
       drawKey: (st) => {
         keyState.textContent = st.keyError ?? (st.keyStored ? `Van tárolt kulcs, a vége: …${st.keyTail ?? ''}` : 'Még nincs tárolt kulcs.');
@@ -924,8 +1084,10 @@ async function renderSettings(container) {
   });
 
   const fallback = el('select', { id: 'set-fallback' });
+  let fallbackChoice = s.llm.fallback ?? '';
+  fallback.addEventListener('change', () => { fallbackChoice = fallback.value; });
   function drawFallback() {
-    const value = fallback.value || s.llm.fallback;
+    const value = fallbackChoice;
     fallback.textContent = '';
     fallback.append(el('option', { value: '', text: 'Kikapcsolva' }));
     if (mode !== 'local') fallback.append(el('option', { value: 'local', text: 'Helyi modell' }));
@@ -938,8 +1100,9 @@ async function renderSettings(container) {
     const st = await api('GET', '/llm/status');
     const usd = (v) => `${v.toLocaleString('hu-HU', { minimumFractionDigits: 2, maximumFractionDigits: 4 })} USD`;
     statusBox.textContent = '';
-    statusBox.append(...meta('Most ez dolgozik', `${PROVIDERS[st.provider] ?? st.provider}${st.model ? `, ${st.model}` : ''}`),
-      ...meta('Állapot', st.pause ? `szünetel: ${st.pause.message}` : st.reachable ? 'használható' : st.error));
+    statusBox.append(...(st.substitute ? [...meta('Most ez dolgozik', `${providerName(st.substitute.provider)} (tartalék)`), ...meta('Beállítva', `${providerName(st.provider)}: ${st.substitute.reason}`)]
+      : meta('Most ez dolgozik', `${providerName(st.provider)}${st.model ? `, ${st.model}` : ''}`)),
+      ...meta('Állapot', st.substitute ? 'a tartalék dolgozik' : st.pause ? `szünetel: ${st.pause.message}` : st.reachable ? 'használható' : st.error));
     if (st.claudeCli) statusBox.append(...meta('Claude-belépés', st.claudeCli.error ?? st.claudeCli.warning ?? `rendben${st.claudeCli.loginExpiresAt ? `, lejár: ${formatDate(st.claudeCli.loginExpiresAt)}` : ''} (Claude Code ${st.claudeCli.version})`));
     const paid = st.apis[st.provider];
     if (paid) statusBox.append(...meta('Költség ebben a hónapban', `${usd(paid.spentUsd)}${paid.budgetUsd > 0 ? `, plafon: ${usd(paid.budgetUsd)}` : ', nincs plafon'} (becslés)`));
@@ -974,18 +1137,24 @@ async function renderSettings(container) {
     cliPanel.hidden = mode !== 'claude_cli';
     for (const [id, panel] of Object.entries(apis)) panel.node.hidden = mode !== id;
     ollamaCard.hidden = mode !== 'local';
+    llmTest?.abort(); // its result would stand under the wrong provider
     llmStatus.textContent = '';
     drawFallback();
   }
 
+  let llmTest = null;
+  const testButton = el('button', { type: 'button', id: 'test-llm', onclick: testLlm }, 'Kapcsolat tesztelése');
   /** Local servers answer the short question first (and tell their models); then one built-in letter runs through. */
   async function testLlm() {
+    const test = new AbortController();
+    llmTest = test;
+    testButton.disabled = true;
     const wait = (text) => { llmStatus.append(el('div', { class: 'row', id: 'llm-wait' }, el('span', { class: 'spinner' }), text)); };
     llmStatus.textContent = '';
     wait('Kapcsolódás…');
     try {
       if (mode === 'local') {
-        const r = await api('POST', '/settings/test-llm', { provider: provider.value, baseUrl: baseUrl.value, mockDir: mockDir.value });
+        const r = await api('POST', '/settings/test-llm', { provider: provider.value, baseUrl: baseUrl.value, mockDir: mockDir.value }, test.signal);
         llmStatus.textContent = '';
         modelList.textContent = '';
         for (const m of r.models ?? []) modelList.append(el('option', { value: m }));
@@ -997,21 +1166,29 @@ async function renderSettings(container) {
         llmStatus.textContent = '';
         wait('Próbalevél feldolgozása…');
       }
-      const t = await api('POST', '/llm/test', llmPayload());
+      const t = await api('POST', '/llm/test', llmPayload(), test.signal);
       $('llm-wait')?.remove();
       if (!t.ok) { llmStatus.append(messageList([t.error])); return; }
       const cost = t.costUsd === null ? '' : `, becsült költség: ${t.costUsd.toLocaleString('hu-HU', { maximumFractionDigits: 5 })} USD`;
-      const text = `A próbalevél feldolgozva: ${t.rows.length} tétel, ${(t.durationMs / 1000).toLocaleString('hu-HU', { maximumFractionDigits: 1 })} mp${cost}.`;
+      const text = `A próbalevél feldolgozva: ${t.rows.length} tétel, ${seconds(t.durationMs)}${cost}.`;
       add(llmStatus, messageList([], t.asExpected === false ? ['A válasz formája jó, de a tartalma nem az, amit a próbalevélnél vártunk. Nézd át a sorokat.'] : [], text),
         t.rows.length ? rowsTable(['cikk_megnevezes', 'mennyiseg', 'mennyisegi_egyseg', 'levelbeli_cikkszam', 'megjegyzes'], t.rows) : null);
     } catch (error) {
+      if (error.name === 'AbortError') return;
       llmStatus.textContent = '';
       llmStatus.append(messageList([error.message]));
+    } finally {
+      if (llmTest === test) { llmTest = null; testButton.disabled = false; }
     }
   }
 
   async function save() {
     saveStatus.textContent = '';
+    if (apis[mode]?.budgetMissing()) {
+      saveStatus.append(messageList(['Nincs mentve. A havi költségplafonhoz írj be egy összeget, vagy 0-t, ha nem kell plafon.']));
+      return;
+    }
+    edits = 0;
     try {
       const r = await api('PUT', '/settings', {
         llm: llmPayload(),
@@ -1019,15 +1196,23 @@ async function renderSettings(container) {
         outputFolder: output.value,
         port: Number(port.value),
       });
+      const files = await fileNames.save();
       const notes = [];
       if (r.appliedNow.length) notes.push(`Azonnal érvényes: ${r.appliedNow.join(', ')}.`);
-      saveStatus.append(messageList([], r.restartRequired.map((x) => `Újraindítás szükséges: ${x}`), `Mentve az appsettings.json-ba. ${notes.join(' ')}`));
+      saveStatus.append(messageList(files, r.restartRequired.map((x) => `Újraindítás szükséges: ${x}`), files.length ? 'A többi beállítás mentve.' : `Mentve. ${notes.join(' ')}`));
+      dirty = edits > 0 || files.length > 0;
+      const folder = (await api('GET', '/settings')).outputFolderResolved;
+      currentFolder.textContent = `Jelenleg: ${folder}`;
+      fileNames.setFolder(folder);
       await drawStatus();
     } catch (error) {
-      saveStatus.append(messageList(error.body?.errors ?? [error.message]));
+      saveStatus.append(messageList((error.body?.errors ?? [error.message]).map(settingsError)));
     }
   }
 
+  let edits = 0;
+  const currentFolder = el('p', { class: 'muted small', text: `Jelenleg: ${s.outputFolderResolved}` });
+  const fileNames = outputRules(rules, s.outputFolderResolved);
   const ollamaCard = el('section', { class: 'card', id: 'ollama-wizard' });
   const addonCard = el('section', { class: 'card', id: 'addon-section' });
   const masterCard = el('section', { class: 'card', id: 'master-section' });
@@ -1038,16 +1223,16 @@ async function renderSettings(container) {
         el('h3', { text: 'Minden szolgáltatónál' }),
         el('div', { class: 'form-grid' }, field('Időkorlát (mp)', timeout, 'egy levélre'), field('Tartalék szolgáltató', fallback, 'ha a beállított nem tud dolgozni')),
         el('p', { class: 'muted small', text: 'Tartalék nélkül a levelek megvárják a szolgáltatót. A program magától soha nem vált fizetős API-ra, ezért az itt nem választható.' }),
-        el('div', { class: 'row' }, el('button', { type: 'button', id: 'test-llm', onclick: testLlm }, 'Kapcsolat tesztelése'),
+        el('div', { class: 'row' }, testButton,
           el('span', { class: 'muted small', text: 'Egy beépített próbalevelet küld el, a mentetlen beállításokkal is.' })),
         llmStatus),
       ollamaCard,
       masterCard,
       el('section', { class: 'card', id: 'output-section' }, el('h2', { text: 'Kimenet: hova kerülnek a CSV fájlok' }),
         field('Kimeneti mappa', output, 'teljes út, pl. D:\\CSV vagy \\\\szerver\\megosztas\\csv; a mentés ellenőrzi, hogy írható-e'),
-        el('p', { class: 'muted small', text: `Jelenleg: ${s.outputFolderResolved}` }),
+        currentFolder,
         el('h3', { text: 'CSV fájlok szabályonként' }),
-        outputRules(rules, s.outputFolderResolved)),
+        fileNames.node),
       addonCard,
       el('section', { class: 'card' }, el('h2', { text: 'CSV formátum' }),
         el('div', { class: 'form-grid' }, field('Elválasztó', delimiter), field('Tizedesjel', decimal), field('Kódolás', encoding),
@@ -1064,6 +1249,20 @@ async function renderSettings(container) {
     el('div', { class: 'form-grid' }, field('Szerver típusa', provider), field('Szerver címe', baseUrl, 'Ollama: http://127.0.0.1:11434'), field('Modell', model), modelList,
       field('Temperature', temperature, '0 = determinisztikus'), field('Kontextus (num_ctx)', numCtx, 'Ollama, token')),
     el('label', { class: 'switch' }, think, 'Gondolkodó mód (think) – általában kikapcsolva'), mockFields);
+  // These save themselves at once; everything else waits for the Mentés button.
+  const changed = (e) => {
+    if (e.target.closest('#ollama-wizard, #addon-section, #master-section') || e.target.type === 'password') return;
+    dirty = true;
+    edits += 1;
+    saveStatus.textContent = '';
+  };
+  container.addEventListener('input', changed);
+  container.addEventListener('change', changed);
+  // The bar at the bottom must not cover the control that has the focus.
+  const bar = container.querySelector('.save-bar');
+  const watcher = new ResizeObserver(() => { document.documentElement.style.scrollPaddingBottom = `${bar.offsetHeight + 16}px`; });
+  watcher.observe(bar);
+  cleanups.push(() => { watcher.disconnect(); document.documentElement.style.scrollPaddingBottom = ''; });
   updateMode();
   drawStatus().catch((error) => statusBox.append(...meta('Állapot', error.message)));
   drawOllamaWizard(ollamaCard);
@@ -1190,6 +1389,7 @@ async function drawOllamaWizard(card, baseUrlOverride) {
   const apply = el('button', { type: 'button', class: 'primary', id: 'ollama-apply', onclick: () => applyModel(selected) }, 'Használat ezzel a modellel');
   const applyStatus = el('div');
   async function applyModel(model, quiet) {
+    if (!quiet && !confirmLeave()) return false; // the page is drawn again
     applyStatus.textContent = '';
     try {
       await api('POST', '/ollama/apply', { model, baseUrl: url.value });
@@ -1263,6 +1463,7 @@ async function drawOllamaWizard(card, baseUrlOverride) {
       switchTo = other.name;
     }
     if (!confirm(`Törlöd ${names.length > 1 ? 'ezeket a modelleket' : 'ezt a modellt'}?\n\n${names.join('\n')}\n\nKb. ${gb(sizeOf(names))} szabadul fel. Később újra letölthető.`)) return;
+    if (switchTo && !confirmLeave()) return;
     try {
       const r = await api('POST', '/ollama/delete', { models: names, switchTo, baseUrl: url.value });
       if (r.deleted.length) toast(`Törölve: ${r.deleted.join(', ')} (${gb(r.freedGb)} felszabadult)${r.switchedTo ? `; a program mostantól: ${r.switchedTo}` : ''}`, 'ok', 8000);
@@ -1300,7 +1501,8 @@ async function drawOllamaWizard(card, baseUrlOverride) {
         toast(error.body?.error ?? error.message, 'error', 8000);
       }
     }
-    route();
+    // Redrawing would drop what is typed into the other fields.
+    if (hasUnsavedChanges()) drawOllamaWizard(card, url.value); else route();
   }
 
   const configured = st.currentProvider === 'ollama' && st.currentModel && isInstalled(st.currentModel);
@@ -1391,46 +1593,57 @@ async function drawAddonCard(card, resultMessages) {
 /** Per-rule CSV file name and mode (rule.yaml output.file / output.mode), saved one rule at a time. */
 function outputRules(rules, folder) {
   const usable = rules.filter((r) => !r.isBase && r.valid);
-  if (!usable.length) return el('p', { class: 'muted', text: 'Nincs érvényes szabály.' });
+  const entries = [];
+  const actions = { save: async () => (await Promise.all(entries.map((e) => e.save()))).flat(), setFolder: (value) => { folder = value; entries.forEach((e) => e.update()); } };
+  if (!usable.length) return { ...actions, node: el('p', { class: 'muted', text: 'Nincs érvényes szabály.' }) };
   const example = (pattern) => {
     const now = new Date();
     const pad = (n) => String(n).padStart(2, '0');
     return pattern.replaceAll('{yyyy}', String(now.getFullYear())).replaceAll('{MM}', pad(now.getMonth() + 1)).replaceAll('{dd}', pad(now.getDate()))
       .replaceAll('{jobId}', '<feladat-azonosító>');
   };
-  const sep = folder.includes('\\') ? '\\' : '/';
   const rows = usable.map((rule) => {
     const mode = el('select', { 'aria-label': `${rule.name}: mód` },
-      el('option', { value: 'append', text: 'Egy gyűjtő fájl (a sorok hozzáfűzve)' }), el('option', { value: 'per_job', text: 'Levelenként külön fájl' }));
+      el('option', { value: 'append', text: 'Egy közös fájl' }), el('option', { value: 'per_job', text: 'Levelenként egy fájl' }));
     mode.value = rule.outputMode ?? 'append';
     const file = el('input', { type: 'text', value: rule.outputFile ?? '', 'aria-label': `${rule.name}: fájlnév`, spellcheck: 'false' });
     const preview = el('div', { class: 'small muted' });
     const status = el('div', { class: 'small' });
     const update = () => {
+      const sep = folder.includes('\\') ? '\\' : '/';
       preview.textContent = `Pl.: ${folder}${folder.endsWith(sep) ? '' : sep}${example(file.value.replaceAll('{ruleId}', rule.id))}`;
     };
     file.addEventListener('input', update);
     update();
-    const save = el('button', { type: 'button', onclick: async () => {
+    let stored = [mode.value, file.value];
+    const write = async () => {
       status.textContent = '';
+      const next = [mode.value, file.value];
       try {
-        const r = await api('POST', `/rules/${encodeURIComponent(rule.folder)}/output`, { mode: mode.value, file: file.value });
+        const r = await api('POST', `/rules/${encodeURIComponent(rule.folder)}/output`, { mode: next[0], file: next[1] });
+        stored = next;
         status.append(messageList([], r.warnings ?? [], 'Mentve.'));
+        return [];
       } catch (error) {
-        status.append(messageList(error.body?.errors ?? [error.message]));
+        const errors = error.body?.errors ?? [error.message];
+        status.append(messageList(errors));
+        return errors.map((e) => `${rule.name}: ${e}`);
       }
-    } }, 'Mentés');
+    };
+    entries.push({ update, save: async () => (stored[0] === mode.value && stored[1] === file.value ? [] : write()) });
+    const save = el('button', { type: 'button', onclick: write }, 'Mentés');
     return el('tr', {},
       el('td', {}, el('strong', { text: rule.name ?? rule.folder }), rule.enabled ? null : el('div', { class: 'small muted', text: 'kikapcsolva' })),
       el('td', {}, mode),
       el('td', {}, file, preview, status),
       el('td', {}, save));
   });
-  return el('div', {},
+  const node = el('div', {},
     el('div', { class: 'table-wrap' }, el('table', { class: 'output-rules' },
       el('thead', {}, el('tr', {}, ...['Szabály', 'Mód', 'Fájlnév', ''].map((h) => el('th', { text: h })))),
       el('tbody', {}, rows))),
     el('p', { class: 'muted small', text: 'Helyettesítők a fájlnévben: {yyyy} év, {MM} hónap, {dd} nap, {ruleId} a szabály azonosítója, {jobId} a feladat azonosítója (levelenkénti fájlhoz). Mappát nem tartalmazhat.' }));
+  return { ...actions, node };
 }
 
 // ---------- Teljesítmény ----------
@@ -1477,8 +1690,10 @@ async function renderPerf(container) {
       el('p', { class: 'muted', text: 'A gép terhelése és az AI sebessége élőben: az elmúlt 15 perc, 2 másodpercenként frissül.' }))),
     warnings, cards, chartBox, lower);
 
+  let drawnLower = null;
   async function refresh() {
     const r = await api('GET', '/perf');
+    if (!container.isConnected) return;
     const cur = r.current ?? {};
     const memPct = cur.memoryUsedGb && cur.memoryTotalGb ? Math.round((cur.memoryUsedGb / cur.memoryTotalGb) * 100) : null;
     const gpuDev = (r.hardware.gpus ?? []).find((g) => g.discrete) ?? (r.hardware.gpus ?? [])[0];
@@ -1492,9 +1707,9 @@ async function renderPerf(container) {
       statCard('Videókártya', 'ok', r.gpuMeasurable && cur.gpu !== null && cur.gpu !== undefined ? `${Math.round(cur.gpu)}%` : 'nem mérhető',
         gpuDev ? `${gpuDev.name}${gpuDev.dedicatedVramGb ? `, ${gpuDev.dedicatedVramGb} GB` : ''}${gpuDev.discrete ? '' : ' (integrált)'}` : 'nincs adat'),
       statCard('AI modell', r.provider === 'ollama' && !r.ollama.reachable ? 'error' : 'ok',
-        loaded.length ? loaded.map((m) => m.name).join(', ') : (r.model || r.provider),
+        loaded.length ? loaded.map((m) => m.name).join(', ') : (r.model || providerName(r.provider)),
         loaded.length ? loaded.map((m) => `${m.sizeGb} GB, ${PLACE[m.placement] ?? m.placement}`).join('; ')
-          : r.provider === 'ollama' ? (r.ollama.reachable ? 'nincs betöltve (a következő levélnél töltődik be)' : 'az Ollama nem érhető el') : r.provider));
+          : r.provider === 'ollama' ? (r.ollama.reachable ? 'nincs betöltve (a következő levélnél töltődik be)' : 'az Ollama nem érhető el') : providerName(r.provider)));
 
     warnings.textContent = '';
     if (r.warnings.length) warnings.append(el('div', { class: 'banner warn' }, el('div', {}, el('strong', { text: 'Figyelem' }), messageList([], r.warnings))));
@@ -1513,10 +1728,14 @@ async function renderPerf(container) {
     const st = r.stats;
     const statLine = [
       `Ma ${st.todayCount} levél`,
-      st.todayAvgSeconds ? `átlagosan ${st.todayAvgSeconds.toLocaleString('hu-HU')} mp/levél` : null,
+      st.todayAvgSeconds ? `átlagosan ${seconds(st.todayAvgSeconds * 1000)} egy levél` : null,
       st.avgTokensPerSecond ? `átlag ${st.avgTokensPerSecond.toLocaleString('hu-HU')} token/mp` : null,
-      st.slowest ? `leglassabb: ${st.slowest.seconds.toLocaleString('hu-HU')} mp (${st.slowest.subject ?? ''})` : null,
+      st.slowest ? `leglassabb: ${seconds(st.slowest.seconds * 1000)} (${st.slowest.subject ?? ''})` : null,
     ].filter(Boolean).join(', ');
+    // Only when something new finished: a table scrolled sideways must stay where it is.
+    const state = JSON.stringify([r.jobs, r.stats, r.hardware]);
+    if (state === drawnLower) return;
+    drawnLower = state;
     lower.textContent = '';
     lower.append(
       el('div', { class: 'card' }, el('h2', { text: 'Feldolgozási sebesség' }), el('p', { class: 'muted small', text: statLine }),
@@ -1526,7 +1745,7 @@ async function renderPerf(container) {
             el('td', { class: 'nowrap', text: formatDate(j.finishedAt) }),
             el('td', {}, el('span', { class: 'ellipsis', title: j.subject ?? '', text: j.subject ?? '' })),
             el('td', { class: 'nowrap', text: j.model ?? '–' }),
-            el('td', { class: 'num nowrap', text: `${j.seconds.toLocaleString('hu-HU')} s` }),
+            el('td', { class: 'num nowrap', text: seconds(j.seconds * 1000) }),
             el('td', { class: 'num', text: j.tokensPerSecond ? j.tokensPerSecond.toLocaleString('hu-HU') : '–' }),
             el('td', { class: 'num nowrap', text: j.outputTokens ? `${j.promptTokens ?? '?'} + ${j.outputTokens}` : '–' })))))) : el('p', { class: 'empty', text: 'Még nincs feldolgozott levél.' })),
       el('div', { class: 'card' }, el('h2', { text: 'A gép' }), el('dl', { class: 'meta' },
@@ -1539,7 +1758,7 @@ async function renderPerf(container) {
   }
 
   await refresh();
-  timers.push(setInterval(() => refresh().catch(() => {}), 2000));
+  every(2000, container, refresh);
 }
 
 // ---------- Napló ----------
@@ -1552,10 +1771,16 @@ async function renderLogs(container) {
   lines.value = '300';
   const auto = el('input', { type: 'checkbox', id: 'log-auto' });
   const file = el('span', { class: 'muted small' });
-  const log = el('div', { class: 'log', role: 'log' });
+  const log = el('div', { class: 'log', role: 'log', tabindex: 0 });
+  let run = 0;
+  const fit = () => { log.style.maxHeight = `${Math.max(260, window.innerHeight - log.getBoundingClientRect().top - window.scrollY - 28)}px`; };
+  window.addEventListener('resize', fit);
+  cleanups.push(() => window.removeEventListener('resize', fit));
 
   async function refresh() {
+    const mine = ++run;
     const r = await api('GET', `/logs?level=${level.value}&lines=${lines.value}`);
+    if (mine !== run || !container.isConnected) return;
     file.textContent = r.file ? `Fájl: ${r.file}` : 'Még nincs naplófájl.';
     const atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 30;
     log.textContent = '';
@@ -1567,18 +1792,21 @@ async function renderLogs(container) {
     if (atBottom) log.scrollTop = log.scrollHeight;
   }
 
-  level.addEventListener('change', refresh);
-  lines.addEventListener('change', refresh);
+  const reload = () => refresh().catch((error) => toast(error.message, 'error', 8000));
+  level.addEventListener('change', reload);
+  lines.addEventListener('change', reload);
+  let stopAuto = null;
   auto.addEventListener('change', () => {
-    stopTimers();
-    if (auto.checked) timers.push(setInterval(() => refresh().catch(() => {}), 5000));
+    stopAuto?.();
+    stopAuto = auto.checked ? every(5000, container, refresh) : null;
   });
 
   container.append(
     el('div', { class: 'page-header' }, el('div', {}, el('h1', { text: 'Napló' }), file),
-      el('div', { class: 'row' }, level, lines, el('label', { class: 'switch' }, auto, 'Automatikus frissítés'), el('button', { type: 'button', onclick: refresh }, 'Frissítés'))),
+      el('div', { class: 'row' }, level, lines, el('label', { class: 'switch' }, auto, 'Automatikus frissítés'), el('button', { type: 'button', onclick: reload }, 'Frissítés'))),
     log);
   await refresh();
+  fit();
   log.scrollTop = log.scrollHeight;
 }
 

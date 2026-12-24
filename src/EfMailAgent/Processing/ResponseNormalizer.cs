@@ -21,7 +21,7 @@ public static partial class ResponseNormalizer
     private static readonly string[] HungarianMonths =
         ["január", "február", "március", "április", "május", "június", "július", "augusztus", "szeptember", "október", "november", "december"];
 
-    [GeneratedRegex(@"(?<y>\d{4})\s*[.\-/]\s*(?<m>[a-záéíóöőúüű]+|\d{1,2})\.?\s*[.\-/]?\s*(?<d>\d{1,2})\.?", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?<y>\d{4})\s*[.\-/]\s*(?<m>[a-záéíóöőúüű]+|\d{1,2})(?:\s*[.\-/]\s*|\s+)(?<d>\d{1,2})(?!\d)", RegexOptions.IgnoreCase)]
     private static partial Regex YearFirstDate();
 
     [GeneratedRegex(@"(?<d>\d{1,2})\s*[./]\s*(?<m>\d{1,2})\s*[./]\s*(?<y>\d{4})")]
@@ -103,9 +103,10 @@ public static partial class ResponseNormalizer
                     if (ParseDate(dateText) is { } date)
                     {
                         row[column.Name] = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-                        if (Regex.IsMatch(Strip(dateText, date), @"\p{L}{3,}"))
-                            AppendNote(row, $"{column.Name}: „{dateText.Trim()}”"); // keep "előtt", "-ig" and similar wording
-                        return null;
+                        if (!Regex.IsMatch(Strip(dateText, date), @"\p{L}{3,}"))
+                            return null;
+                        AppendNote(row, $"{column.Name}: „{dateText.Trim()}”"); // "előtt", "12 óráig" and similar wording
+                        return $"A(z) '{column.Name}' mellett más is állt a levélben: „{dateText.Trim()}”.";
                     }
                     return column.Required ? null : Drop(column, row, dateText);
                 }
@@ -156,11 +157,19 @@ public static partial class ResponseNormalizer
             row[NoteColumn] = current.Length == 0 ? text : $"{current}; {text}";
     }
 
-    /// <summary>"54,90", "54.90 EUR", "18 500 Ft", "1.234,5", "1,234.5", "12 db" → number; null if no single number.</summary>
+    /// <summary>
+    /// "54,90", "54.90 EUR", "18 500 Ft", "1.234,5", "1,234.5", "12 db" → number. Null if there is no single number, or if it
+    /// can be read in two ways: "1.000" (thousand or one), "5, 10" and "10 20" (two numbers).
+    /// </summary>
     public static double? ParseNumber(string text, bool integer = false)
     {
         var matches = NumberPart().Matches(text);
         if (matches.Count != 1)
+            return null;
+        var raw = matches[0].Value.Trim().TrimEnd('.', ',').Trim();
+        if (Regex.IsMatch(raw, @"[.,]\s") || Regex.IsMatch(raw, @"\s") && !Regex.IsMatch(raw, @"^-?\d{1,3}(?:\s\d{3})+(?:[.,]\d+)?$"))
+            return null;
+        if (!integer && Regex.IsMatch(raw, @"^-?[1-9]\d{0,2}[.,]\d{3}$"))
             return null;
         var s = Regex.Replace(matches[0].Value.Trim().TrimEnd('.', ','), @"[\s  ']", "");
         var lastComma = s.LastIndexOf(',');

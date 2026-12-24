@@ -391,7 +391,7 @@ try {
   await check('feladat megnyitása billentyűzettel (Tab + Enter), a fókusz a panelre kerül', async () => {
     await page.click('.chip:has-text("Hiba")');
     await until(async () => (await page.locator('tbody tr').count()) === 1, 'nincs hibás sor');
-    await page.focus('tbody tr');
+    await page.focus('tbody tr .open-letter');
     await page.keyboard.press('Enter');
     await page.waitForSelector('#drawer:not([hidden]) >> text=Újrafuttatás');
     assert(await page.evaluate(() => document.getElementById('drawer').contains(document.activeElement)), 'a fókusz nem a panelen van');
@@ -841,7 +841,138 @@ try {
     assert(await page.evaluate(async () => { await document.fonts.ready; return document.fonts.check('16px "Atkinson Hyperlegible Next"', 'őű') && [...document.fonts].some((f) => f.status === 'loaded'); }), 'a betűtípus nem töltődött be');
   });
 
-  await section('13. Kijelentkezés és kilépés');
+  await section('13. Nem vész el munka, nem látszik régi állapot');
+  await check('a kikapcsolt tartalék szolgáltató csempeváltás után is kikapcsolva marad', async () => {
+    const stored = { reply: null };
+    await page.route('**/admin/api/settings', async (route) => {
+      const response = await route.fetch();
+      const json = await response.json();
+      if (route.request().method() === 'GET') json.llm.fallback = 'claude_cli';
+      stored.reply = json;
+      await route.fulfill({ response, json });
+    });
+    await go(page, '#/naplo');
+    await go(page, '#/beallitasok');
+    await page.waitForSelector('#provider-section .mode-card');
+    await page.unroute('**/admin/api/settings');
+    assert(await page.inputValue('#set-fallback') === 'claude_cli', 'a mentett tartalék nem látszik');
+    await page.selectOption('#set-fallback', '');
+    await page.click('.mode-card:has-text("Mistral")');
+    assert(await page.inputValue('#set-fallback') === '', 'a tartalék visszakapcsolt');
+  });
+  await check('Beállítások: elhagyás előtt kérdez, az üres költségplafont nem menti', async () => {
+    dialogAnswers.push(false);
+    await page.click('.topbar a[data-page="naplo"]');
+    await until(() => page.lastDialog?.includes('nincsenek mentve'), 'nem kérdezett rá');
+    assert(await page.isVisible('#provider-section'), 'elhagyta az oldalt');
+    await page.fill('#set-mistral-budget', '');
+    await page.click('.save-bar button.primary');
+    await until(async () => (await page.textContent('.save-bar')).includes('költségplafon'), 'nincs figyelmeztetés');
+    dialogAnswers.push(true);
+    await go(page, '#/attekintes');
+    await page.waitForSelector('.overview-header');
+  });
+  await check('a nagy Mentés gomb az átírt CSV-fájlnevet is menti', async () => {
+    await go(page, '#/beallitasok');
+    const name = page.locator('.output-rules input').first();
+    await name.waitFor();
+    const old = await name.inputValue();
+    await name.fill(`uj_${old}`);
+    await page.click('.save-bar button.primary');
+    await until(async () => (await page.textContent('.save-bar')).includes('Mentve'), 'nincs visszajelzés');
+    await go(page, '#/naplo');
+    await go(page, '#/beallitasok');
+    await name.waitFor();
+    assert(await name.inputValue() === `uj_${old}`, 'a fájlnév nem mentődött');
+    await name.fill(old);
+    await page.click('.save-bar button.primary');
+    await until(async () => (await page.textContent('.save-bar')).includes('Mentve'), 'nincs visszajelzés');
+  });
+  await check('csempeváltáskor a folyamatban lévő próba eredménye nem jelenik meg', async () => {
+    let calls = 0;
+    await page.route('**/admin/api/settings/test-llm', async (route) => { calls += 1; await new Promise((r) => setTimeout(r, 700)); await route.continue().catch(() => {}); });
+    await page.click('.mode-card:has-text("Helyi modell")');
+    await page.click('#test-llm');
+    assert(await page.isDisabled('#test-llm'), 'a gomb a teszt alatt is nyomható');
+    await page.click('.mode-card:has-text("Z.AI")');
+    await page.waitForTimeout(1200);
+    assert(calls === 1 && !(await page.isVisible('#llm-wait')) && await page.isEnabled('#test-llm'), 'a régi próba nyoma látszik');
+    assert(!(await page.textContent('#provider-section')).includes('Kapcsolat rendben'), 'a régi eredmény az új csempénél látszik');
+    await page.unroute('**/admin/api/settings/test-llm');
+    dialogAnswers.push(true);
+    await go(page, '#/szabalyok');
+  });
+  await check('lejárt belépés: megmondja az okot, és belépés után megvan a félbehagyott szöveg', async () => {
+    const editor = page.locator('textarea.code');
+    await editor.waitFor();
+    await editor.press('End');
+    await editor.pressSequentially('# félbehagyott sor');
+    const text = await editor.inputValue();
+    await page.context().clearCookies();
+    await page.keyboard.press('Control+s');
+    await until(async () => (await page.textContent('#login-error')).includes('Lejárt'), 'nem írja ki az okot');
+    await page.fill('#login-token', token);
+    await page.press('#login-token', 'Enter');
+    await page.waitForSelector('#app:not([hidden])');
+    assert(await editor.inputValue() === text, 'a szöveg elveszett');
+  });
+  await check('a szerkesztőből billentyűzettel ki lehet lépni', async () => {
+    await page.focus('textarea.code');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Tab');
+    assert(await page.evaluate(() => document.activeElement?.tagName === 'BUTTON'), 'a kurzor a szövegben maradt');
+    dialogAnswers.push(true);
+    await go(page, '#/tesztkonzol');
+  });
+  await check('Tesztkonzol: az üres mintasor nem írja felül a beírt levelet', async () => {
+    await page.selectOption('#test-sample', { index: 1 });
+    await page.fill('#test-body', 'saját szöveg');
+    await page.selectOption('#test-sample', '');
+    assert(await page.inputValue('#test-body') === 'saját szöveg', 'felülírta');
+  });
+  await check('megszakadt kapcsolat: sáv jelzi, helyreálláskor eltűnik', async () => {
+    await go(page, '#/attekintes');
+    await page.waitForSelector('tbody tr');
+    const before = consoleErrors.length;
+    await page.route('**/admin/api/**', (route) => route.abort());
+    await page.click('.overview-header button');
+    await page.waitForSelector('#offline:not([hidden])');
+    await page.unroute('**/admin/api/**');
+    await page.waitForSelector('#offline', { state: 'hidden', timeout: 9000 });
+    consoleErrors.length = before; // the aborted requests
+  });
+  await check('levélpanel: a lassan érkező régi levél nem jelenik meg, a Vissza gomb bezárja', async () => {
+    const buttons = page.locator('tbody tr .open-letter');
+    const second = await buttons.nth(1).textContent();
+    let slow = true;
+    await page.route('**/admin/api/jobs/*', async (route) => { if (slow) { slow = false; await new Promise((r) => setTimeout(r, 1000)); } await route.continue(); });
+    await buttons.nth(0).click();
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(100);
+    await buttons.nth(1).click();
+    await page.waitForTimeout(1300);
+    assert((await page.textContent('#drawer-title')) === second, 'másik levél látszik');
+    await page.unroute('**/admin/api/jobs/*');
+    await page.goBack();
+    await page.waitForSelector('#drawer', { state: 'hidden' });
+    await go(page, '#/attekintes');
+  });
+  await check('50 levél fölött látszik, hogy van több, és betölthető', async () => {
+    await page.route('**/admin/api/overview', async (route) => {
+      const response = await route.fetch();
+      const json = await response.json();
+      json.counts.done = (json.counts.done ?? 0) + 70;
+      await route.fulfill({ response, json });
+    });
+    await page.click('.overview-header button');
+    await page.waitForSelector('text=levél látszik');
+    const more = page.waitForRequest((r) => r.url().includes('limit=150'));
+    await page.click('text=Továbbiak betöltése');
+    await more;
+    await page.unroute('**/admin/api/overview');
+  });
+
+  await section('14. Kijelentkezés és kilépés');
   await check('kijelentkezés után a belső oldalak nem érhetők el', async () => {
     await page.click('#logout');
     await page.waitForSelector('#login:not([hidden])');

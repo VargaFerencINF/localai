@@ -70,7 +70,7 @@ public sealed class JobQueue(JobDatabase database, TimeProvider? timeProvider = 
         command.CommandText = status is null
             ? "SELECT * FROM jobs ORDER BY created_at DESC, rowid DESC LIMIT $limit"
             : "SELECT * FROM jobs WHERE status = $status ORDER BY created_at DESC, rowid DESC LIMIT $limit";
-        command.Parameters.AddWithValue("$limit", Math.Clamp(limit, 1, 1000));
+        command.Parameters.AddWithValue("$limit", Math.Clamp(limit, 1, 10_000));
         if (status is not null)
             command.Parameters.AddWithValue("$status", status);
         return ReadAll(command);
@@ -166,15 +166,16 @@ public sealed class JobQueue(JobDatabase database, TimeProvider? timeProvider = 
         long? DurationMs, DateTimeOffset? FinishedAt, string Status);
 
     /// <summary>The latest finished jobs with their LLM usage (Teljesítmény page, model advisor calibration).</summary>
-    public IReadOnlyList<LlmUsageRow> RecentLlmUsage(int limit)
+    public IReadOnlyList<LlmUsageRow> RecentLlmUsage(int limit, DateTimeOffset? since = null)
     {
         using var connection = database.Open();
         using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT id, subject, llm_model, tokens_per_sec, prompt_tokens, output_tokens, duration_ms, finished_at, status
-            FROM jobs WHERE finished_at IS NOT NULL ORDER BY finished_at DESC LIMIT $limit
+            FROM jobs WHERE finished_at IS NOT NULL AND finished_at >= $since ORDER BY finished_at DESC LIMIT $limit
             """;
         command.Parameters.AddWithValue("$limit", limit);
+        command.Parameters.AddWithValue("$since", since?.UtcDateTime.ToString("O", CultureInfo.InvariantCulture) ?? "");
         using var r = command.ExecuteReader();
         var rows = new List<LlmUsageRow>();
         while (r.Read())
@@ -206,7 +207,9 @@ public sealed class JobQueue(JobDatabase database, TimeProvider? timeProvider = 
             ("$provider", completion.Provider), ("$cost", completion.Usage?.CostUsd));
 
     /// <summary>Called right before the CSV write, so that an interrupted write can be recognized after a restart.</summary>
-    public void MarkExportStarted(string id) => Execute("UPDATE jobs SET export_started_at = $now WHERE id = $id", ("$id", id));
+    /// <summary>The number of rows is kept too, so that a half written block can be told from a complete one.</summary>
+    public void MarkExportStarted(string id, int rowCount) =>
+        Execute("UPDATE jobs SET export_started_at = $now, row_count = $rows WHERE id = $id", ("$id", id), ("$rows", rowCount));
 
     public void MarkExported(string id, string filePath) =>
         Execute("UPDATE jobs SET exported_at = $now, output_file = $file WHERE id = $id", ("$id", id), ("$file", filePath));
@@ -215,12 +218,15 @@ public sealed class JobQueue(JobDatabase database, TimeProvider? timeProvider = 
     public void Wake() => JobAvailable?.Invoke(this, EventArgs.Empty);
 
     /// <summary>Manual re-run of a failed / needs_review job (API retry endpoint). Returns false for other states.</summary>
-    public bool Requeue(string id)
+    public bool Requeue(string id) => Requeue(id, writeAgain: false);
+
+    /// <summary>writeAgain: the rows go into the CSV once more (somebody deleted them there); also for finished jobs.</summary>
+    public bool Requeue(string id, bool writeAgain)
     {
-        var changed = Execute("""
+        var changed = Execute($"""
             UPDATE jobs SET status = 'queued', attempts = 0, next_attempt_at = NULL, last_error = NULL, started_at = NULL,
-                            finished_at = NULL
-            WHERE id = $id AND status IN ('failed', 'needs_review')
+                            finished_at = NULL{(writeAgain ? ", exported_at = NULL, export_started_at = NULL" : "")}
+            WHERE id = $id AND status IN ('failed', 'needs_review'{(writeAgain ? ", 'done'" : "")})
             """, ("$id", id)) == 1;
         if (changed)
             JobAvailable?.Invoke(this, EventArgs.Empty);

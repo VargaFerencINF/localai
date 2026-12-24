@@ -268,3 +268,30 @@ test('new mail listener monitors all folders, so filtered mail moved out of the 
   const [registration] = fake.callsOf('messages.onNewMailReceived.addListener');
   assert.deepEqual(registration.args, [true]);
 });
+
+test('one unreadable message does not stop the others and is tried once more', async () => {
+  const { fake, agent, exe } = await setup();
+  await agent.onStartup();
+  const ids = [1, 2, 3].map((n) => fake.addMessage({ folderId: INBOX, subject: `Előrendelés ${n}` }));
+  const read = fake.messenger.messages.listInlineTextParts;
+  fake.messenger.messages.listInlineTextParts = async (id) => { if (id === ids[0]) throw new Error('message moved'); return read(id); };
+
+  assert.deepEqual((await fake.fireNewMail(INBOX, ids))[0], ['pending', 'accepted', 'accepted']);
+  assert.equal(exe.submissions().length, 2);
+
+  await fake.fireAlarm(ALARM_MATCHERS);
+  assert.deepEqual(fake.tagNamesOf(ids[0]), ['AI: hiba']);
+  assert.deepEqual(fake.local.pendingMatch, []);
+});
+
+test('a message that cannot be tagged is not submitted again', async () => {
+  const { fake, agent, exe } = await setup();
+  await agent.onStartup();
+  const id = fake.addMessage({ folderId: INBOX, subject: 'Előrendelés' });
+  fake.messenger.messages.update = async () => { throw new Error('moved'); };
+  await fake.fireNewMail(INBOX, [id]);
+  await fake.fireAlarm(ALARM_POLL);
+  assert.equal(exe.submissions().length, 1);
+  assert.deepEqual(fake.local.outbox ?? [], []);
+  assert.equal(Object.keys(fake.local.openJobs).length, 1);
+});

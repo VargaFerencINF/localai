@@ -475,6 +475,7 @@ public static partial class RuleLoader
         }
         if (inner is not null && inner.Contains("was not recognized as a valid", StringComparison.Ordinal))
             return $"nem megfelelő típusú érték ({inner}).";
-        return inner is null ? message : $"{message} ({inner})";
+        // The parser only speaks English; the line and column above it tell where to look.
+        return "a sor formája hibás. Nézd meg a behúzást, a kettőspontot és az idézőjeleket.";
     }
 }

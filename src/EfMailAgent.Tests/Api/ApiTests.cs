@@ -135,7 +135,6 @@ public class ApiTests : IAsyncLifetime
 
     [Theory]
     [InlineData("", "Kérünk", "messageId")]
-    [InlineData("<x@y>", null, "bodyText")]
     public async Task Missing_required_fields_give_400_with_field_errors(string messageId, string? body, string field)
     {
         var response = await _api.SubmitAsync(ApiFixture.Payload(messageId: messageId, bodyText: body));
@@ -143,6 +142,24 @@ public class ApiTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var error = (await response.Content.ReadFromJsonAsync<JsonObject>())!;
         Assert.True(error["errors"]!.AsObject().ContainsKey(field));
+    }
+
+    [Fact]
+    public async Task Letter_without_text_needs_an_attachment_and_then_waits_for_a_person()
+    {
+        var empty = System.Text.Json.JsonSerializer.SerializeToNode(ApiFixture.Payload(messageId: "<ures@x>", bodyText: ""))!.AsObject();
+        empty["attachmentNames"] = new JsonArray();
+        Assert.Equal(HttpStatusCode.BadRequest, (await _api.SubmitAsync(empty)).StatusCode);
+
+        empty["attachmentNames"] = new JsonArray("rendeles.xlsx");
+        var response = await _api.SubmitAsync(empty);
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        var id = (await response.Content.ReadFromJsonAsync<JsonObject>())!["jobId"]!.GetValue<string>();
+        for (var i = 0; i < 100 && _api.Queue.Get(id)!.Status is JobStatus.Queued or JobStatus.Processing; i++)
+            await Task.Delay(100);
+        var job = _api.Queue.Get(id)!;
+        Assert.Equal(JobStatus.NeedsReview, job.Status);
+        Assert.Contains("rendeles.xlsx", job.LastError);
     }
 
     [Fact]

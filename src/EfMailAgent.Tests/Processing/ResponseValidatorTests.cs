@@ -41,8 +41,8 @@ public class ResponseValidatorTests
 
     [Theory]
     [InlineData("nem json", "nem érvényes JSON")]
-    [InlineData("""{"sorok": []}""", "required")]
-    [InlineData("""{"rows": "nem lista"}""", "type")]
+    [InlineData("""{"sorok": []}""", "hiányzó mező: rows")]
+    [InlineData("""{"rows": "nem lista"}""", "nem megfelelő típusú")]
     public void Structural_errors_are_reported(string content, string expected)
     {
         var outcome = ResponseValidator.Validate(SampleRule, content);
@@ -95,7 +95,7 @@ public class ResponseValidatorTests
         Assert.Equal("kozepes", row["bizonyossag"]!.GetValue<string>());
         Assert.Null(row["cikkszam"]); // missing optional field
         Assert.False(row.ContainsKey("felesleges"));
-        Assert.Equal(RowStatus.Ok, outcome.Rows[0].Status);
+        Assert.Equal(RowStatus.NeedsReview, outcome.Rows[0].Status); // "előtt" is more than a date
     }
 
     [Theory]
@@ -124,5 +124,23 @@ public class ResponseValidatorTests
         Assert.False(outcome.IsValid);
         Assert.Contains(outcome.Errors, e => e.StartsWith("/rows/0/mennyiseg"));
     }
-}
 
+    [Theory]
+    [InlineData("1.000 db")]
+    [InlineData("12.000 csomag")]
+    [InlineData("1,250")]
+    [InlineData("5, 10")]
+    [InlineData("10 20")]
+    public void Numbers_with_two_meanings_are_not_guessed(string text) => Assert.Null(ResponseNormalizer.ParseNumber(text));
+
+    [Theory]
+    [InlineData("2027. 45. hét", null)]
+    [InlineData("2027.12.", null)]
+    [InlineData("20.02.2027. 12 óráig", "2027-02-20")]
+    [InlineData("2027. 02. 20.", "2027-02-20")]
+    public void Weeks_and_months_do_not_become_days(string text, string? date) => Assert.Equal(date, ResponseNormalizer.ParseDate(text)?.ToString("yyyy-MM-dd"));
+
+    [Fact]
+    public void Field_given_twice_is_an_invalid_answer_not_a_crash() =>
+        Assert.False(ResponseValidator.Validate(SampleRule, """{"rows": [{"partner_nev": "a", "partner_nev": "b"}]}""").IsValid);
+}

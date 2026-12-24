@@ -79,7 +79,8 @@ public class RobustnessTests : IAsyncLifetime
 
         var (result, job) = await h.ProcessNextAsync();
 
-        Assert.Equal(JobStatus.Done, result.Status);
+        Assert.Equal(JobStatus.NeedsReview, result.Status);
+        Assert.Contains("a vége kimaradt", job.ParsedRows);
         var user = _server.ChatRequests.Single()["messages"]![1]!["content"]!.GetValue<string>();
         Assert.True(user.Length < 21_000, $"user message length {user.Length}");
         Assert.Contains("le lett vágva", user);

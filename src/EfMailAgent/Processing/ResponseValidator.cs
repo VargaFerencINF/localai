@@ -13,7 +13,18 @@ public static class RowStatus
     public const string NeedsReview = "ellenorzendo";
 }
 
-public sealed record ExtractedRow(JsonObject Values, string Status, IReadOnlyList<string> ReviewReasons);
+public sealed record ExtractedRow(JsonObject Values, string Status, IReadOnlyList<string> ReviewReasons)
+{
+    /// <summary>The same row marked for review, with the reason also in the CSV column if the rule has one.</summary>
+    public ExtractedRow WithReason(string reason)
+    {
+        var values = JsonNode.Parse(Values.ToJsonString())!.AsObject();
+        string[] reasons = [.. ReviewReasons, reason];
+        if (values.ContainsKey("ellenorzes_oka"))
+            values["ellenorzes_oka"] = string.Join(" ", reasons);
+        return new ExtractedRow(JsonNode.Parse(values.ToJsonString())!.AsObject(), RowStatus.NeedsReview, reasons);
+    }
+}
 
 public sealed record ValidationOutcome(bool IsValid, IReadOnlyList<string> Errors, IReadOnlyList<ExtractedRow> Rows)
 {
@@ -49,6 +60,16 @@ public static partial class ResponseValidator
             return ValidationOutcome.Invalid($"A válasz nem érvényes JSON: {ex.Message}");
         }
 
+        try
+        {
+            // The parser reads objects lazily; a field given twice only shows up when the object is opened.
+            Open(parsed);
+        }
+        catch (ArgumentException ex)
+        {
+            return ValidationOutcome.Invalid($"A válasz egy mezőt kétszer tartalmaz: {ex.Message}");
+        }
+
         if (output.Kind == OutputKind.Order)
             return OrderExtraction.Validate(schemaNode, parsed);
 
@@ -67,6 +88,12 @@ public static partial class ResponseValidator
 
         var rows = rowsNode.Select((r, i) => ClassifyRow(output, r!.AsObject(), corrections.GetValueOrDefault(i))).ToArray();
         return new ValidationOutcome(true, [], rows);
+    }
+
+    private static void Open(JsonNode? node)
+    {
+        foreach (var child in node is JsonObject o ? o.Select(p => p.Value) : node is JsonArray a ? a : Enumerable.Empty<JsonNode?>())
+            Open(child);
     }
 
     /// <summary>Some models wrap JSON in a Markdown code fence despite the instructions; that is harmless to unwrap.</summary>
@@ -91,8 +118,21 @@ public static partial class ResponseValidator
             .ToList();
         // "properties"/"items" only say that something below failed; the specific errors are more useful for the repair call.
         var specific = all.Where(e => !AggregateKeywords.Contains(e.Keyword)).ToList();
-        var errors = (specific.Count > 0 ? specific : all).Select(e => $"{e.Location}: {e.Message} ({e.Keyword})").Distinct().ToArray();
+        var errors = (specific.Count > 0 ? specific : all).Select(e => $"{e.Location}: {InHungarian(e.Keyword, e.Message)}").Distinct().ToArray();
         return errors.Length > 0 ? errors : ["A válasz nem felel meg a sémának."];
+    }
+
+    private static string InHungarian(string keyword, string message)
+    {
+        var quoted = string.Join(", ", Regex.Matches(message, "\"([^\"]+)\"").Select(m => m.Groups[1].Value));
+        return keyword switch
+        {
+            "required" => $"hiányzó mező: {quoted}",
+            "type" => $"nem megfelelő típusú érték ({quoted})",
+            "enum" or "const" => "nem megengedett érték",
+            "additionalProperties" or "" => "ismeretlen mező",
+            _ => $"nem felel meg a szabálynak ({keyword})",
+        };
     }
 
     /// <summary>Checks beyond JSON Schema: dates must be real calendar dates in yyyy-MM-dd form.</summary>

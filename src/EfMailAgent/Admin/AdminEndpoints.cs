@@ -163,6 +163,7 @@ public static partial class AdminEndpoints
                 state.Reachable,
                 state.Error,
                 queueLength = queue.QueueLength(),
+                substitute = processor.Substitution() is { } sub ? new { provider = sub.Provider, reason = sub.Reason.Message } : null,
                 pause = processor.ActivePause() is { } p ? new { kind = p.Kind.ToString(), p.Message, p.Until } : null,
                 claudeCli = cli is null ? null : new { cli.Usable, cli.Version, cli.LoginExpiresAt, cli.Error, cli.Warning },
                 apis = LlmProviders.PaidApis.ToDictionary(p => p, p =>
@@ -249,7 +250,7 @@ public static partial class AdminEndpoints
 
         // Teljesítmény page: machine load, Ollama state, LLM speed per job, warnings.
         api.MapGet("/perf", (Hosting.PerformanceMonitor monitor, Hosting.ISystemMetrics metrics, JobQueue queue, EffectiveSettings settings) =>
-            Results.Ok(PerfReport.Build(monitor, metrics.Hardware(), queue.RecentLlmUsage(30), settings)));
+            Results.Ok(PerfReport.Build(monitor, metrics.Hardware(), queue.RecentLlmUsage(30), queue.RecentLlmUsage(100_000, PerfReport.StartOfToday(settings)), settings)));
 
         // Thunderbird add-on: status and one-click install / repair (UAC prompt when not elevated).
         api.MapGet("/addon", (AddonSetupService addonSetup) => Results.Ok(addonSetup.Status()));
@@ -264,7 +265,7 @@ public static partial class AdminEndpoints
         {
             if (!string.IsNullOrWhiteSpace(status) && !JobStatus.All.Contains(status))
                 return Results.BadRequest(new ErrorResponse($"Ismeretlen állapot: {status}"));
-            var jobs = queue.List(string.IsNullOrWhiteSpace(status) ? null : status, Math.Clamp(limit ?? 50, 1, 500));
+            var jobs = queue.List(string.IsNullOrWhiteSpace(status) ? null : status, Math.Clamp(limit ?? 50, 1, 10_000));
             return Results.Ok(jobs.Select(j => new AdminJobListItem(j.Id, j.Status, j.RuleId, j.Subject, j.Sender, j.Source, j.Attempts, j.RowCount,
                 j.LastError, j.CreatedAt, j.FinishedAt, j.DurationMs, j.TokensPerSecond)));
         });
@@ -293,12 +294,12 @@ public static partial class AdminEndpoints
             });
         });
 
-        api.MapPost("/jobs/{id}/retry", (string id, JobQueue queue) =>
+        api.MapPost("/jobs/{id}/retry", (string id, bool? writeAgain, JobQueue queue) =>
         {
             var job = queue.Get(id);
             if (job is null)
                 return Results.NotFound(new ErrorResponse("A feladat nem található."));
-            return queue.Requeue(id)
+            return queue.Requeue(id, writeAgain == true)
                 ? Results.Ok(new { id, status = JobStatus.Queued })
                 : Results.Conflict(new ErrorResponse($"Csak hibás vagy ellenőrzendő feladat futtatható újra (most: {job.Status})."));
         });

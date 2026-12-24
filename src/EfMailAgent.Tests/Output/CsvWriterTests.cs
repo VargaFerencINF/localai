@@ -115,6 +115,71 @@ public class CsvWriterTests : IDisposable
     }
 
     [Fact]
+    public async Task Locked_old_file_does_not_hold_up_the_version_with_our_columns()
+    {
+        var writer = Writer();
+        var rule = TestRule();
+        var old = (await writer.WriteAsync(rule, Job(), [Row(rule, Simple)], ProcessedAt, null, CancellationToken.None))!.FilePath;
+        File.WriteAllText(old, "regi;fejlec\r\n");
+        var v2 = (await writer.WriteAsync(rule, Job("j2"), [Row(rule, Simple)], ProcessedAt, null, CancellationToken.None))!.FilePath;
+        using var locker = new FileStream(old, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+
+        var result = await writer.WriteAsync(rule, Job("j3"), [Row(rule, Simple)], ProcessedAt, null, CancellationToken.None);
+
+        Assert.Equal((v2, false), (result!.FilePath, result.IsPending));
+    }
+
+    [Fact]
+    public async Task Half_written_block_is_removed_and_a_complete_one_is_found()
+    {
+        var writer = Writer();
+        var rule = TestRule();
+        var (other, mine) = (Guid.NewGuid().ToString(), Guid.NewGuid().ToString());
+        var before = DateTimeOffset.UtcNow;
+        await writer.WriteAsync(rule, Job(other), [Row(rule, Simple)], ProcessedAt, null, CancellationToken.None);
+        var path = (await writer.WriteAsync(rule, Job(mine), [Row(rule, Simple), Row(rule, Simple)], ProcessedAt, null, CancellationToken.None))!.FilePath;
+        Assert.Equal(path, await writer.FindExportedAsync(mine, 2, before, CancellationToken.None));
+
+        var bytes = File.ReadAllBytes(path);
+        File.WriteAllBytes(path, bytes[..^20]); // the power went out here
+        Assert.Null(await writer.FindExportedAsync(mine, 2, before, CancellationToken.None));
+        var lines = File.ReadAllLines(path);
+        Assert.Equal(2, lines.Length);
+        Assert.StartsWith(other, lines[1]);
+    }
+
+    [Fact]
+    public async Task Locked_file_that_may_hold_the_rows_is_never_passed_over()
+    {
+        var writer = Writer();
+        var rule = TestRule();
+        var path = (await writer.WriteAsync(rule, Job(), [Row(rule, Simple)], ProcessedAt, null, CancellationToken.None))!.FilePath;
+        using var locker = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        await Assert.ThrowsAsync<CsvWriteException>(() => writer.FindExportedAsync("j1", 1, DateTimeOffset.UtcNow, CancellationToken.None));
+    }
+
+    /// <summary>Runs only where a tiny file system is given: mount -t tmpfs -o size=16k tmpfs /mnt/kicsi.</summary>
+    [Theory]
+    [InlineData(OutputMode.Append)]
+    [InlineData(OutputMode.PerJob)]
+    public async Task Full_disk_leaves_all_rows_or_none(OutputMode mode)
+    {
+        if (Environment.GetEnvironmentVariable("EFMAILAGENT_SMALL_DISK") is not { } small)
+            return;
+        foreach (var file in Directory.GetFiles(small))
+            File.Delete(file);
+        var writer = new CsvWriter(new CsvSettings(), small, Budapest, lockRetry: TimeSpan.FromMilliseconds(200), lockRetryInterval: TimeSpan.FromMilliseconds(50));
+        var rule = TestRule(mode: mode, pattern: mode == OutputMode.PerJob ? "{ruleId}_{jobId}.csv" : "teszt.csv");
+        var first = (await writer.WriteAsync(rule, Job("j1"), [Row(rule, Simple)], ProcessedAt, null, CancellationToken.None))!.FilePath;
+        var length = new FileInfo(first).Length;
+
+        await Assert.ThrowsAsync<CsvWriteException>(() => writer.WriteAsync(rule, Job("j2"), [.. Enumerable.Repeat(Row(rule, Simple), 2000)], ProcessedAt, null, CancellationToken.None));
+
+        Assert.Equal(length, new FileInfo(first).Length);
+        Assert.Single(Directory.GetFiles(small));
+    }
+
+    [Fact]
     public async Task Per_job_mode_never_appends()
     {
         var writer = Writer();

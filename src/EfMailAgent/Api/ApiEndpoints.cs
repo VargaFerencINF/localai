@@ -112,7 +112,7 @@ public static class ApiEndpoints
         var errors = new Dictionary<string, string[]>();
         if (string.IsNullOrWhiteSpace(request.MessageId) || MessageIds.Canonicalize(request.MessageId).Length == 0)
             errors["messageId"] = ["A messageId megadása kötelező."];
-        if (string.IsNullOrWhiteSpace(request.BodyText) && string.IsNullOrWhiteSpace(request.BodyHtml))
+        if (string.IsNullOrWhiteSpace(request.BodyText) && string.IsNullOrWhiteSpace(request.BodyHtml) && request.AttachmentNames is not { Count: > 0 })
             errors["bodyText"] = ["A bodyText megadása kötelező (vagy a bodyHtml, ha nincs szöveges rész)."];
         var source = string.IsNullOrWhiteSpace(request.Source) ? JobSource.Auto : request.Source.Trim();
         if (source is not (JobSource.Auto or JobSource.Manual))

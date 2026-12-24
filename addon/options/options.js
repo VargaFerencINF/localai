@@ -75,7 +75,14 @@ async function renderHistory() {
   for (const entry of history) {
     const row = body.insertRow();
     row.insertCell().textContent = new Date(entry.at).toLocaleString('hu-HU');
-    row.insertCell().textContent = entry.subject;
+    const subject = row.insertCell();
+    subject.textContent = entry.subject;
+    if (entry.error) {
+      const reason = document.createElement('div');
+      reason.className = 'muted';
+      reason.textContent = entry.error;
+      subject.append(reason);
+    }
     row.insertCell().textContent = entry.ruleId ?? '';
     const badge = document.createElement('span');
     badge.className = `badge ${entry.status}`;
@@ -83,7 +90,7 @@ async function renderHistory() {
     row.insertCell().append(badge);
   }
   $('queue-info').textContent =
-    `Feldolgozásra vár: ${Object.keys(openJobs).length} feladat. Kimenő sorban (az EfMailAgent nem volt elérhető): ${outbox.length} levél.`;
+    `Feldolgozásra vár: ${Object.keys(openJobs).length} levél. Kimenő sorban (az EfMailAgent nem volt elérhető): ${outbox.length} levél.`;
 }
 
 $('test').addEventListener('click', async () => {
@@ -106,6 +113,11 @@ $('grant').addEventListener('click', async () => {
 
 $('save').addEventListener('click', async () => {
   const config = await loadConfig(messenger);
+  const url = $('serverUrl').value.trim();
+  if (!config.managed.includes('serverUrl') && url && !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/?$/.test(url)) {
+    setStatus($('save-result'), 'Nincs mentve. A szerver címe ilyen legyen: http://127.0.0.1:47811', 'error');
+    return;
+  }
   const days = Number.parseInt($('backfillDays').value, 10);
   const options = {
     enabled: $('enabled').checked,
@@ -115,15 +127,19 @@ $('save').addEventListener('click', async () => {
   if (!config.managed.includes('serverUrl')) options.serverUrl = $('serverUrl').value.trim() || DEFAULT_OPTIONS.serverUrl;
   if (!config.managed.includes('token')) options.token = $('token').value.trim();
   await saveOptions(messenger, options);
-  setStatus($('save-result'), 'Mentve.', 'ok');
+  const corrected = String(options.backfillDays) !== $('backfillDays').value.trim();
+  $('backfillDays').value = String(options.backfillDays);
+  setStatus($('save-result'), corrected ? `Mentve. A visszamenőleges keresés ${options.backfillDays} nap lett (0 és 60 között lehet).` : 'Mentve.', 'ok');
   messenger.runtime.sendMessage({ type: 'refreshMatchers' }).catch(() => {});
 });
 
 $('refresh').addEventListener('click', renderHistory);
 $('rescan').addEventListener('click', async () => {
+  setStatus($('rescan-result'), 'Keresés…');
   const result = await messenger.runtime.sendMessage({ type: 'backfill' }).catch(() => null);
-  $('queue-info').textContent = result ? `Átnézve: ${result.scanned} levél, beküldve: ${result.submitted}.` : 'A keresés nem sikerült.';
   await renderHistory();
+  if (result) setStatus($('rescan-result'), `Átnézve: ${result.scanned} levél, beküldve: ${result.submitted}.`, 'ok');
+  else setStatus($('rescan-result'), 'A keresés nem sikerült. Fut az EfMailAgent?', 'error');
 });
 
 $('style').append(window.EfTheme.picker());

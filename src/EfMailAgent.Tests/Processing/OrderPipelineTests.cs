@@ -121,6 +121,7 @@ public class OrderPipelineTests
     {
         var answer = Answer(Item().Replace("\"bot\"", "\"feeder horog 12-es\"").Replace("\"AB-1\"", "null") + "," + Item().Replace("\"bot\"", "\"horog 12-es\"").Replace("\"AB-1\"", "null"),
             """{"nev": "Három Kárász Horgászbolt", "azonosito_a_levelbol": null, "bizonytalan": false}""");
+        answer = answer.Replace("\"egyseg\": \"db\"", "\"egyseg\": \"csomag\"");
         using var harness = Harness(new ScriptedLlm(Reply(answer)));
         SettingsBootstrapper.CopyDirectory(Path.Combine(TestPaths.SamplesRoot, "generated", "torzs"), Path.Combine(harness.Settings.DataDirectory.Path, "torzs"));
         harness.Enqueue();
@@ -208,7 +209,7 @@ public class OrderPipelineTests
         using var harness = Harness(new ScriptedLlm(Reply(Answer(Item()))));
         var job = harness.Enqueue();
         harness.Queue.DequeueNext();
-        harness.Queue.MarkExportStarted(job.Id);
+        harness.Queue.MarkExportStarted(job.Id, 1);
         if (rowsWereWritten)
             await harness.Csv.WriteAsync(harness.Rules.Current.FindById("eloreendeles")!, job, Validate(Answer(Item())).Rows, harness.Clock.GetUtcNow(), null, default);
         harness.Queue.RecoverInterrupted();
@@ -297,5 +298,45 @@ public class OrderPipelineTests
         var now = harness.Clock.GetUtcNow();
         Assert.Equal(0.002m, new LlmCallLog(harness.Database).CostBetween("teszt", now.AddDays(-1), now.AddDays(1)));
         Assert.Equal(("teszt", 0.002), (job.Provider, Math.Round(job.CostUsd!.Value, 6)));
+    }
+
+    [Fact]
+    public async Task Cut_answer_fails_at_once_instead_of_being_billed_again()
+    {
+        var llm = new ScriptedLlm(Fail(LlmErrorKind.TooLong, null));
+        using var harness = Harness(llm);
+        harness.Enqueue();
+        Assert.Equal((JobStatus.Failed, 1), ((await harness.ProcessNextAsync()).Job.Status, llm.Calls));
+    }
+
+    [Fact]
+    public async Task Rows_can_be_written_again_on_request()
+    {
+        using var harness = Harness(new ScriptedLlm(Reply(Answer(Item()))));
+        harness.Enqueue();
+        var (_, first) = await harness.ProcessNextAsync();
+        Assert.False(harness.Queue.Requeue(first.Id)); // done
+        Assert.True(harness.Queue.Requeue(first.Id, writeAgain: true));
+
+        var (_, second) = await harness.ProcessNextAsync();
+
+        Assert.Null(second.LastError);
+        Assert.Equal(3, File.ReadAllLines(second.OutputFile!).Length);
+    }
+
+    [Theory]
+    [InlineData("karton", true)]
+    [InlineData("dobozt", false)]
+    [InlineData("dob.", false)]
+    public void Other_unit_than_in_the_master_data_needs_review(string unit, bool review)
+    {
+        var rows = Validate(Answer(Item().Replace("\"bot\"", "\"wafter 8 mm sárga\"").Replace("\"AB-1\"", "null").Replace("\"egyseg\": \"db\"", $"\"egyseg\": \"{unit}\""),
+            """{"nev": "Három Kárász Horgászbolt", "azonosito_a_levelbol": null, "bizonytalan": false}""")).Rows;
+        var matcher = new EfMailAgent.MasterData.OrderMatcher(new(Path.Combine(TestPaths.SamplesRoot, "generated", "torzs")));
+
+        var row = Assert.Single(matcher.Apply(rows, null, null));
+
+        Assert.Equal("WP-08-S", row.Values["cikkszam"]!.GetValue<string>());
+        Assert.Equal(review ? RowStatus.NeedsReview : RowStatus.Ok, row.Status);
     }
 }

@@ -53,6 +53,65 @@ public class MasterDataTests
     [InlineData("zsinór 300 m", null)]
     public void Only_a_clear_match_gets_a_code(string text, string? code) => Assert.Equal(code, Find(text).Code);
 
+    private static MasterList<MasterItem> Items(params string[] rows) =>
+        new([.. rows.Select(r => r.Split(';')).Select(r => new MasterItem(r[0], r[1], r.ElementAtOrDefault(2)))], i => i.Code, i => i.Name, null, DateTimeOffset.UnixEpoch);
+
+    [Theory]
+    [InlineData("Nagy Kft.")]
+    [InlineData("Tisza Horgászbolt")]
+    [InlineData("Arany Kft.")]
+    [InlineData("Zsinór Bt.")]
+    [InlineData("Három Kárász Horgászbolt Bt.")] // another legal form
+    public void Part_of_a_partner_name_is_not_enough(string name)
+    {
+        Assert.Null(OrderMatcher.FindPartner(Store.Partners, name, null, "X <ismeretlen@example.com>").Code);
+        Assert.Null(OrderMatcher.FindPartner(Store.Partners, name, null, null).Code);
+    }
+
+    [Fact]
+    public void Partner_code_needs_the_name_or_the_address_too()
+    {
+        Assert.Equal(OrderMatcher.PartnerContradicts, OrderMatcher.FindPartner(Store.Partners, "Teljesen Más Bolt Kft.", "P-005", "X <ismeretlen@example.com>").Reason);
+        Assert.Equal("P-005", OrderMatcher.FindPartner(Store.Partners, "Zsinór és Horog", "P-005", null).Code);
+        Assert.Equal("P-015", OrderMatcher.FindPartner(Store.Partners, "Nagyhalas", null, Store.Partners.Rows.Single(p => p.Code == "P-015").Email).Code);
+    }
+
+    [Theory]
+    [InlineData("fonott zsinór 0,10 mm sárga", "VF-010-Z")]
+    [InlineData("bojli ananász 20 mm", "BJ-TIN-20")]
+    [InlineData("horgászszék karfa nélküli zöld", "SZ-K-Z")]
+    [InlineData("karfás zöld horgászszék", "SZ-N-Z")]
+    [InlineData("feeder horog 10-es", "HP-10")]
+    public void Description_of_another_item_contradicts_the_code(string text, string code) => Assert.Equal(OrderMatcher.CodeContradicts, Find(text, code).Reason);
+
+    [Theory]
+    [InlineData("horog 6-os", null)]
+    [InlineData("horog 10-es", "X1")]
+    [InlineData("horog 1-es", null)]
+    [InlineData("horog 1/0", "X3")]
+    [InlineData("orsó", null)]
+    public void Pack_counts_sizes_and_first_halves_of_compounds_do_not_count(string text, string? code) =>
+        Assert.Equal(code, OrderMatcher.FindItem(Items("X1;Horog 10-es 10 db/csomag", "X2;Horog 8-as 6 db/csomag", "X3;Horog méret 1/0", "X4;Orsótartó táska"), text, null, text).Code);
+
+    [Fact]
+    public void Rod_is_not_a_rod_bag() => Assert.Null(Find("bot 130 cm zöld").Code);
+
+    [Theory]
+    [InlineData("monofil zsinór 0,25", "KM-025 150 tekercs kellene", 150)]
+    [InlineData("feeder bot", "NF-360, 80 db", 80)]
+    public void Quantity_after_a_code_is_not_part_of_it(string text, string original, double quantity) =>
+        Assert.Null(OrderMatcher.FindItem(Store.Items, text, null, original, quantity).Code);
+
+    [Fact]
+    public void Codes_that_differ_in_punctuation_are_different()
+    {
+        var items = Items("A-1/12;Cső", "A-11/2;Rúd", "B-200;Lap");
+        Assert.Equal(0, items.IndexOfCode("a-1/12"));
+        Assert.Null(items.IndexOfCode("A112")); // could be both
+        Assert.Equal(2, items.IndexOfCode("b200"));
+        Assert.Null(items.IndexOfCode("B-20/0"));
+    }
+
     [Fact]
     public void Code_that_does_not_fit_the_description_or_is_unknown_needs_review()
     {
@@ -74,7 +133,7 @@ public class MasterDataTests
     [InlineData("cikkszám;megnevezés\nA-1;Cső\n", null)]
     [InlineData("Cikkszám,Név\r\n\"A-1\",\"Cső, \"\"nagy\"\"\"\r\n", null)]
     [InlineData("valami;más\n1;2\n", "nincs kód")]
-    [InlineData("cikkszam;megnevezes\nA-1;x\na1;y\n", "már szerepel")]
+    [InlineData("cikkszam;megnevezes\nA-1;x\na-1;y\n", "már szerepel")]
     [InlineData("cikkszam;megnevezes\nA-1;\n", "hiányzik")]
     [InlineData("cikkszam;megnevezes\n", "csak fejléc")]
     public void File_is_checked_before_it_replaces_the_old_one(string content, string? error)

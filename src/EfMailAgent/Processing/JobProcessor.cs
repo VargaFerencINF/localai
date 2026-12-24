@@ -84,6 +84,8 @@ public sealed class JobProcessor(
 
     private ILlmClient? Fallback => (llm as ILlmRouter)?.Fallback;
 
+    private const int AssumedTimeoutOutputTokens = 4000;
+
     private bool _onFallback;
 
     public async Task<ProcessResult> ProcessAsync(Job job, CancellationToken cancellationToken)
@@ -100,6 +102,17 @@ public sealed class JobProcessor(
                 ? $"A(z) '{job.RuleId}' szabály nem található (törölték vagy hibás)."
                 : $"A(z) '{job.RuleId}' szabály ki van kapcsolva.";
             return Fail(job, error, null, null, stopwatch);
+        }
+
+        // An order that is only in an attachment: there is nothing to read, but somebody has to know about it.
+        if (string.IsNullOrWhiteSpace(ToPromptInput(job).BodyText))
+        {
+            var empty = job.AttachmentNames.Count > 0
+                ? $"A levélnek nincs szövege, a rendelés a mellékletben lehet: {string.Join(", ", job.AttachmentNames)}. A program csak a levél szövegét olvassa."
+                : "A levélnek nincs szövege.";
+            queue.Complete(job.Id, new JobCompletion(JobStatus.NeedsReview, empty, null, null, null, 0, "[]", stopwatch.ElapsedMilliseconds));
+            _logger.LogWarning("Üres szövegű levél, ellenőrzendő: {JobId}", job.Id);
+            return new ProcessResult(AttemptResult.Completed, JobStatus.NeedsReview, empty);
         }
 
         ExtractionResult extraction;
@@ -130,8 +143,24 @@ public sealed class JobProcessor(
         var parsedRows = JsonSerializer.Serialize(rows.Select(r => new { status = r.Status, reasons = r.ReviewReasons, values = r.Values }), RowsJson);
 
         // A letter is exported at most once, even after a retry or a crash between the CSV write and the database update.
-        var exportedFile = job.ExportedAt is not null ? job.OutputFile
-            : job.ExportStartedAt is not null ? csv.FindExported(job.Id) : null;
+        string? exportedFile = null;
+        try
+        {
+            exportedFile = job.ExportedAt is not null ? job.OutputFile
+                : job.ExportStartedAt is not null ? await csv.FindExportedAsync(job.Id, job.RowCount, job.ExportStartedAt.Value, cancellationToken) : null;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            queue.Release(job.Id, "A szolgáltatás leállt a CSV ellenőrzése közben, a feladat visszakerült a sorba.", null);
+            return new ProcessResult(AttemptResult.Released, JobStatus.Queued, null);
+        }
+        catch (CsvWriteException ex)
+        {
+            queue.Complete(job.Id, new JobCompletion(JobStatus.Failed, ex.Message, extraction.RawResponse, extraction.RepairResponse,
+                null, job.RowCount, parsedRows, stopwatch.ElapsedMilliseconds, extraction.Usage, extraction.Usage?.Provider ?? llm.Provider));
+            _logger.LogError("Feldolgozás sikertelen: {JobId}, CSV hiba: {Error}", job.Id, ex.Message);
+            return new ProcessResult(AttemptResult.Completed, JobStatus.Failed, ex.Message);
+        }
         if (job.ExportedAt is not null || exportedFile is not null)
         {
             if (job.ExportedAt is null)
@@ -147,7 +176,7 @@ public sealed class JobProcessor(
         try
         {
             if (rows.Count > 0)
-                queue.MarkExportStarted(job.Id);
+                queue.MarkExportStarted(job.Id, rows.Count);
             written = await csv.WriteAsync(rule, job, rows, _time.GetUtcNow(), extraction.Prompt.OriginalSender, cancellationToken);
             if (written is not null)
                 queue.MarkExported(job.Id, written.FilePath);
@@ -166,7 +195,8 @@ public sealed class JobProcessor(
             return new ProcessResult(AttemptResult.Completed, JobStatus.Failed, ex.Message);
         }
 
-        var note = rows.Count == 0 ? "A modell nem talált egyetlen tételt sem." : written?.IsPending == true
+        var note = rows.Count == 0 && extraction.Prompt.BodyTruncated ? CutOff(extraction.Prompt)
+            : rows.Count == 0 ? "A modell nem talált egyetlen tételt sem." : written?.IsPending == true
             ? $"A CSV fájl zárolva volt, a sorok ide kerültek: {written.FilePath}"
             : null;
         queue.Complete(job.Id, new JobCompletion(status, note, extraction.RawResponse, extraction.RepairResponse,
@@ -214,10 +244,18 @@ public sealed class JobProcessor(
         var repairValidation = Matched(ResponseValidator.Validate(rule.Output, schema, repair.Content));
         return new ExtractionResult(prompt, first.Content, repair.Content, firstValidation, repairValidation, stopwatch.Elapsed, LlmUsage.From(first, repair));
 
-        ValidationOutcome Matched(ValidationOutcome outcome) => outcome.IsValid && rule.Output.Kind == OutputKind.Order
-            ? outcome with { Rows = Matcher.Apply(outcome.Rows, input.Sender, prompt.OriginalSender) }
-            : outcome;
+        ValidationOutcome Matched(ValidationOutcome outcome)
+        {
+            if (!outcome.IsValid)
+                return outcome;
+            var rows = rule.Output.Kind == OutputKind.Order ? Matcher.Apply(outcome.Rows, input.Sender, prompt.OriginalSender) : outcome.Rows;
+            // The items after the cut are missing, and nobody can tell which: every row of the letter has to be looked at.
+            return outcome with { Rows = prompt.BodyTruncated ? [.. rows.Select(row => row.WithReason(CutOff(prompt)))] : rows };
+        }
     }
+
+    private static string CutOff(AssembledPrompt prompt) =>
+        $"A levél túl hosszú ({prompt.BodyLength} karakter), a vége kimaradt a feldolgozásból. Nézd át az eredeti levelet.";
 
     /// <summary>Calls the chosen provider; if it cannot work and a substitute is switched on, calls that instead.</summary>
     private async Task<LlmResponse> CallAsync(LlmRequest request, CancellationToken cancellationToken)
@@ -269,6 +307,12 @@ public sealed class JobProcessor(
         catch (LlmTransportException ex)
         {
             ex.Provider = client.Provider;
+            // Whether a call that timed out is billed is up to the provider; for the monthly limit it counts as if it were.
+            if (ex.Kind == LlmErrorKind.Timeout && ex.Billed is null && settings.Settings.Llm.PaidApi(client.Provider)?.PriceOf(request.Model) is { } price)
+            {
+                var input = (int)(request.Messages.Sum(m => m.Content.Length) / 2.5);
+                ex.Billed = new LlmResponse("", stopwatch.Elapsed, request.Model, input, AssumedTimeoutOutputTokens, CostUsd: price.Cost(input, 0, 0, AssumedTimeoutOutputTokens));
+            }
             _calls.Add(new LlmCall(request.JobId, client.Provider, request.Model, ex.Billed?.PromptTokens, ex.Billed?.CachedTokens,
                 ex.Billed?.CompletionTokens, ex.Billed?.CostUsd, stopwatch.ElapsedMilliseconds, ex.Kind.ToString(), _time.GetUtcNow()));
             throw;
@@ -339,10 +383,10 @@ public sealed class JobProcessor(
             return new ProcessResult(AttemptResult.PausedByProvider, JobStatus.Queued, ex.Message, ex);
         }
 
-        if (ex.Kind == LlmErrorKind.Refused)
+        if (ex.IsFinal)
         {
             queue.Complete(job.Id, new JobCompletion(JobStatus.Failed, ex.Message, null, null, null, null, null, null));
-            _logger.LogError("Feldolgozás sikertelen: {JobId}, az AI visszautasította a kérést.", job.Id);
+            _logger.LogError("Feldolgozás sikertelen: {JobId}, nincs értelme újrapróbálni ({Kind}).", job.Id, ex.Kind);
             return new ProcessResult(AttemptResult.Completed, JobStatus.Failed, ex.Message, ex);
         }
 

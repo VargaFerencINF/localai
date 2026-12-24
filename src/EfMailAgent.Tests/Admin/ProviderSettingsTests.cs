@@ -48,6 +48,22 @@ public class ProviderSettingsTests
     }
 
     [Fact]
+    public async Task Changed_port_survives_the_next_save_before_the_restart()
+    {
+        await using var api = await ApiFixture.StartAsync();
+        var admin = new AdminTestClient(api);
+        await admin.LoginAsync();
+        var settings = (await admin.GetJsonAsync("/admin/api/settings")).AsObject();
+        settings["port"] = 50123;
+        Assert.Equal(200, (await admin.JsonAsync(HttpMethod.Put, "/admin/api/settings", settings)).Status);
+
+        var again = (await admin.GetJsonAsync("/admin/api/settings")).AsObject();
+        Assert.Equal((50123, 47811), (again["port"]!.GetValue<int>(), again["portInUse"]!.GetValue<int>()));
+        Assert.Equal(200, (await admin.JsonAsync(HttpMethod.Put, "/admin/api/settings", again)).Status);
+        Assert.Equal(50123, SettingsBootstrapper.Load(api.Settings.SettingsFile).Server.Port);
+    }
+
+    [Fact]
     public async Task Paid_api_can_never_be_the_substitute()
     {
         await using var api = await ApiFixture.StartAsync();

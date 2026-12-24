@@ -100,8 +100,15 @@ public sealed partial class PromptPackageService(RuleRepository repository, Effe
             if (Read(package, warnings, out var note) is not { } files)
                 return new PackageResult(false, false, [note!], [], []);
 
-            files = KeepOperatorSettings(files, warnings);
-            var result = Install(files, replaceEverything: false, apply, warnings);
+            PackageResult result;
+            try
+            {
+                result = Install(KeepOperatorSettings(SameFolderNames(files), warnings), replaceEverything: false, apply, warnings);
+            }
+            catch (FormatException)
+            {
+                return new PackageResult(false, false, ["Egy szabályban az „output:” rész egy sorba van írva, ezért nem tölthető be. Írd több sorba, mezőnként egy sorba."], warnings, []);
+            }
             if (result.Applied)
                 logger.LogInformation("Promptcsomag betöltve: {Changes} fájl változott, mentés: {Backup}", result.Changes.Count, result.Backup);
             return result with { Note = note };
@@ -210,6 +217,20 @@ public sealed partial class PromptPackageService(RuleRepository repository, Effe
             repository.Reload();
         }
         return new PackageResult(true, true, errors, warnings, changes, Backup: backup);
+    }
+
+    /// <summary>Windows does not tell "Eloreendeles" from "eloreendeles": an existing folder keeps its own spelling.</summary>
+    private SortedDictionary<string, string> SameFolderNames(SortedDictionary<string, string> files)
+    {
+        var existing = Directory.Exists(RulesDir) ? Directory.GetDirectories(RulesDir).Select(Path.GetFileName).OfType<string>().ToList() : [];
+        var result = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (path, content) in files)
+        {
+            var folder = FolderOf(path);
+            var own = existing.Contains(folder) ? folder : existing.FirstOrDefault(e => string.Equals(e, folder, StringComparison.OrdinalIgnoreCase)) ?? folder;
+            result[own + path[folder.Length..]] = content;
+        }
+        return result;
     }
 
     private SortedDictionary<string, string> KeepOperatorSettings(SortedDictionary<string, string> files, List<string> warnings)

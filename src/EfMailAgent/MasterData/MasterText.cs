@@ -9,8 +9,12 @@ public readonly record struct Measure(double From, double To, string Unit)
 {
     /// <summary>Same value; a missing unit matches the plain number of any unit ("0,22" ~ "0,22 mm", "4000" ~ "4000").</summary>
     public bool Fits(Measure other) =>
-        Unit == other.Unit ? Near(From, other.From) && Near(To, other.To)
+        Unit == Pack || other.Unit == Pack ? Unit == other.Unit && Near(From, other.From)
+        : Unit == other.Unit ? Near(From, other.From) && Near(To, other.To)
         : (Unit.Length == 0 || other.Unit.Length == 0) && Near(Plain, other.Plain) && Near(PlainTo, other.PlainTo);
+
+    /// <summary>Unit of a pack count ("10 db/csomag"), which must never pass for a size.</summary>
+    public const string Pack = "db";
 
     public double Plain { get; init; }
     public double PlainTo { get; init; }
@@ -31,6 +35,7 @@ public static partial class MasterText
     {
         ["mm"] = ("mm", 1), ["cm"] = ("mm", 10), ["m"] = ("mm", 1000), ["g"] = ("g", 1), ["gr"] = ("g", 1), ["dkg"] = ("g", 10), ["kg"] = ("g", 1000),
         ["lb"] = ("lb", 1), ["lbs"] = ("lb", 1), ["lumen"] = ("lumen", 1), ["lm"] = ("lumen", 1),
+        ["db"] = (Measure.Pack, 1), ["darab"] = (Measure.Pack, 1), ["darabos"] = (Measure.Pack, 1),
     };
 
     private static readonly (string Stem, string Unit)[] UnitWords =
@@ -46,9 +51,9 @@ public static partial class MasterText
 
     /// <summary>Words without meaning for the choice, and spellings that differ too much for the similarity check.</summary>
     private static readonly HashSet<string> Ignored = ["a", "az", "es", "db", "darab", "meret", "meretu", "meretben", "meretes", "tipusu", "fajta", "kerek", "is", "atmero", "atmeroju", "vastag", "vastagsagu", "hossz", "hosszu", "hosszusagu", "suly", "sulyu", "szin", "szinu", "szinben", "kiszereles", "kiszerelesu"];
-    private static readonly Dictionary<string, string> Spellings = new(StringComparer.Ordinal) { ["fider"] = "feeder", ["fidder"] = "feeder", ["metod"] = "method" };
+    private static readonly Dictionary<string, string> Spellings = new(StringComparer.Ordinal) { ["fider"] = "feeder", ["fidder"] = "feeder", ["metod"] = "method", ["horgot"] = "horog", ["horgok"] = "horog", ["horgokat"] = "horog", ["horgos"] = "horog" };
 
-    [GeneratedRegex(@"(?<![\p{L}\d])(?<a>\d+(?:[.,]\d+)?)\s*(?:-|–)\s*(?<b>\d+(?:[.,]\d+)?)(?![\d])|(?<a>\d+(?:[.,]\d+)?)|(?<w>\p{L}+)")]
+    [GeneratedRegex(@"(?<![\p{L}\d.,])(?<f>\d+/\d+)(?!\d)|(?<![\p{L}\d])(?<a>\d+(?:[.,]\d+)?)\s*(?:-|–)\s*(?<b>\d+(?:[.,]\d+)?)(?![\d])|(?<a>\d+(?:[.,]\d+)?)|(?<w>\p{L}+)")]
     private static partial Regex Token();
 
     [GeneratedRegex("^(?:as|es|os|asbol|esbol|osbol|asat|eset|osat|et|ot|at)$")]
@@ -65,18 +70,51 @@ public static partial class MasterText
         return builder.ToString();
     }
 
+    internal static readonly string[] LegalForms = ["kft", "bt", "zrt", "nyrt", "rt", "kkt", "ev", "e.v.", "e.v", "egyeni vallalkozo"];
+
+    public static string WithoutLegalForm(string name)
+    {
+        var folded = " " + Fold(name).Trim() + " ";
+        foreach (var form in LegalForms)
+            folded = folded.Replace($" {form} ", " ").Replace($" {form}. ", " ");
+        return folded.Trim();
+    }
+
     /// <summary>A code without spacing and case: "km 025 300", "KM-025-300" and "km025300" are the same.</summary>
     public static string Code(string text) => string.Concat(Fold(text).Where(char.IsAsciiLetterOrDigit)).ToUpperInvariant();
+
+    /// <summary>A code as written, only case and outer or repeated spaces ignored.</summary>
+    public static string ExactCode(string text) => string.Join(' ', Fold(text).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).ToUpperInvariant();
+
+    /// <summary>
+    /// True when the letter's code may stand for the master code although the punctuation differs: separators may be left out
+    /// ("KM025300") or written differently ("km 025 300"), but not put elsewhere ("A-1/12" is not "A-112").
+    /// </summary>
+    public static bool SameDigitGroups(string written, string master)
+    {
+        static string[] Groups(string text) => [.. DigitGroup().Matches(text).Select(m => m.Value)];
+        var (w, m) = (Groups(written), Groups(master));
+        return w.Length <= 1 || w.SequenceEqual(m);
+    }
+
+    [GeneratedRegex(@"\d+")]
+    private static partial Regex DigitGroup();
 
     public static NameParts Split(string text)
     {
         var words = new List<string>();
         var measures = new List<Measure>();
         var sizes = new List<string>();
-        var tokens = Token().Matches(Fold(text)).ToList();
+        var folded = Fold(text);
+        var tokens = Token().Matches(folded).ToList();
         for (var i = 0; i < tokens.Count; i++)
         {
             var token = tokens[i];
+            if (token.Groups["f"].Success)
+            {
+                sizes.Add(token.Value); // hook size 1/0 is one size, not a 1 and a 0
+                continue;
+            }
             if (token.Groups["a"].Success)
             {
                 var from = Number(token.Groups["a"].Value);
@@ -104,7 +142,11 @@ public static partial class MasterText
             else if (FromWords(word) is { } spoken)
                 measures.Add(spoken);
             else if (word.Length > 1 && !Ignored.Contains(word))
-                words.Add(Spellings.GetValueOrDefault(word, word));
+            {
+                var end = token.Index + token.Length;
+                var cut = i + 1 < tokens.Count && end < folded.Length && folded[end] == '.' && word.Length is >= 3 and <= 9;
+                words.Add(Spellings.GetValueOrDefault(word, word) + (cut ? "." : ""));
+            }
         }
         return new NameParts(words, measures, sizes);
     }
@@ -145,14 +187,33 @@ public static partial class MasterText
         return null;
     }
 
-    /// <summary>0..1; tolerates endings ("kosarat"), abbreviations ("monof", "gyorskap"), compounds ("ernyo") and typos.</summary>
+    /// <summary>Endings that do not change what a Hungarian noun means ("botot", "kosarak", "feederbe").</summary>
+    [GeneratedRegex("^(?:[aeo]?(?:t|k|kat|ket|kot|s|n|m)|[bv]?[ae]l|[bnv][ae][nkl]?|r[ae]|r[oe]l|b[oe]l|t[oe]l|h[oe]z|[ao]k|ek)$")]
+    private static partial Regex Ending();
+
+    /// <summary>From here on two words count as the same one; below it only as a hint for the list of candidates.</summary>
+    public const double SameWord = 0.8;
+
+    /// <summary>
+    /// 0..1; tolerates endings ("kosarat"), long abbreviations ("monof", "gyorskap"), the head of a compound ("ernyo" in
+    /// "horgaszernyo") and typos. The first half of a compound is only a hint: a "botzsák" is not a "bot".
+    /// </summary>
     public static double Similarity(string a, string b)
     {
+        // "hor." in the middle of a text is marked as an abbreviation by its writer.
+        if (a.EndsWith('.') || b.EndsWith('.'))
+        {
+            var (full, cut) = a.EndsWith('.') ? (b.TrimEnd('.'), a.TrimEnd('.')) : (a, b.TrimEnd('.'));
+            return full == cut ? 1 : full.StartsWith(cut, StringComparison.Ordinal) ? 0.92 : Similarity(full, cut);
+        }
         if (a == b)
             return 1;
         var (shorter, longer) = a.Length <= b.Length ? (a, b) : (b, a);
         if (shorter.Length >= 3 && longer.StartsWith(shorter, StringComparison.Ordinal))
-            return 0.92;
+        {
+            var rest = longer[shorter.Length..];
+            return Ending().IsMatch(rest) || shorter.Length >= 5 && rest.Length <= 4 || shorter.Length >= 6 && rest.Length <= 6 ? 0.92 : 0.6;
+        }
         if (shorter.Length >= 4 && longer.EndsWith(shorter, StringComparison.Ordinal))
             return 0.85;
         var prefix = 0;
