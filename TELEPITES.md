@@ -23,7 +23,9 @@ A **Beállítások** oldal **AI-szolgáltató** részében választható, és b�
 | Helyi modell | Ollama és egy letöltött modell, lehetőleg videókártyával | nincs | nem |
 | Claude előfizetéssel | Claude Code és Claude-előfizetés (pl. Pro) | az előfizetés kerete | igen, az Anthropichoz |
 | Claude API-kulccsal | API-kulcs a Claude Console oldaláról | levelenként | igen, az Anthropichoz |
-| Más felhős AI: Alibaba (Qwen) vagy Z.AI (GLM) | API-kulcs a szolgáltatótól | levelenként | igen, a választott szolgáltatóhoz, az EU-n kívülre is |
+| Mistral (EU) | API-kulcs a Mistral oldaláról | levelenként | igen, a Mistralhoz, uniós végpontra |
+| Alibaba (Qwen) | API-kulcs az Alibaba Cloud oldaláról | levelenként | igen, az EU-n kívülre is |
+| Z.AI (GLM) | API-kulcs a z.ai oldaláról | levelenként | igen, az EU-n kívülre is |
 
 A Pro és Max csomag kerete egyéni használatra szól. Folyamatos, felügyelet nélküli munkához az Anthropic az
 API-kulcsot javasolja.
@@ -89,17 +91,23 @@ megújul.
 Ez a mód LocalSystem fiókkal is működik. A kulcsot a Windows a szolgáltatást futtató felhasználóhoz titkosítja, ezért ha
 később átállítod a szolgáltatás felhasználóját, a kulcsot újra meg kell adni.
 
-### Más felhős AI: Alibaba (Qwen) és Z.AI (GLM)
+### Mistral, Alibaba (Qwen) és Z.AI (GLM)
 
-**Beállítások**, **AI-szolgáltató**, **Más felhős AI**, majd válaszd ki a szolgáltatót. A cím, a modell és az ár ki van
-töltve, neked a kulcsot kell beilleszteni. A két kulcs külön tárolódik, ezért bármikor átválthatsz.
+Mindegyiknek külön csempéje van a **Beállítások** oldal **AI-szolgáltató** részében. A modell és az ár ki van töltve,
+neked a kulcsot kell beilleszteni. A kulcsok külön tárolódnak, ezért bármikor átválthatsz.
 
+- **Mistral:** a kulcs a Mistral konzolján (console.mistral.ai) hozható létre. A program csak az uniós végpontot
+  (`api.eu.mistral.ai`) használja, a cím nem írható át. Valódi levelek előtt a Mistral-fiókban kapcsold ki, hogy az
+  adataidon taníthassanak: a szerződésük alapból megengedi.
 - **Alibaba:** a kulcs az Alibaba Cloud Model Studio oldalán hozható létre. A program a szingapúri régió címét ismeri.
   Más régióban nyitott fióknál (pl. Frankfurt) az ottani, saját címedet írd be; a kulcs csak a saját régiójában jó.
 - **Z.AI:** a kulcs a z.ai fejlesztői oldalán hozható létre. Normál API-egyenleg kell, a Coding Plan előfizetés nem jó.
 
-A rendelésekben nevek és elérhetőségek lehetnek. Mielőtt valódi leveleket küldesz, nézd meg a szolgáltató
-adatkezelési feltételeit, és hogy a céged szabályai megengedik-e.
+### Mielőtt valódi leveleket küldesz felhős AI-nak
+
+A rendelésekben személyes adat is van: a kapcsolattartó neve, e-mail-címe, telefonszáma. Európai szolgáltatónál is kell
+adatfeldolgozói szerződés, az adatkezelési tájékoztató és a nyilvántartás kiegészítése, EU-n kívüli szolgáltatónál pedig
+a továbbítás jogalapja is. Nézesd át az adatvédelmi felelősötökkel vagy egy jogásszal.
 
 ## 5. Helyi modell
 
@@ -124,7 +132,7 @@ kitalált levelekből kettővel:
 & "C:\Program Files\EfMailAgent\EfMailAgent.exe" compare --dir "C:\Program Files\EfMailAgent\samples\generated" --modes local --only 14,35
 ```
 
-A `--modes` értéke `local`, `claude_cli`, `claude_api`, `alibaba_api` vagy `zai_api`, vesszővel több is megadható. Hívás előtt kiírja a darabszámot, és csak a beírt
+A `--modes` értéke `local`, `claude_cli`, `claude_api`, `mistral_api`, `alibaba_api` vagy `zai_api`, vesszővel több is megadható. Hívás előtt kiírja a darabszámot, és csak a beírt
 „igen” után indul. A riport helyét a végén kiírja. Az API-kulcsos módok méréséhez a parancsot a szolgáltatás felhasználójával
 kell futtatni, mert csak az tudja megnyitni a tárolt kulcsot.
 

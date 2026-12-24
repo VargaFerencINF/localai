@@ -41,7 +41,7 @@ public class ProviderSettingsTests
         Assert.Equal("helyi-modell", loaded.Llm.Model);
 
         // A client that knows nothing about the new parts must not reset them.
-        foreach (var name in new[] { "fallback", "localProvider", "claudeCli", "claudeApi", "zaiApi", "alibabaApi" })
+        foreach (var name in new[] { "fallback", "localProvider", "claudeCli", "claudeApi", "zaiApi", "alibabaApi", "mistralApi" })
             llm.Remove(name);
         Assert.Equal(200, (await admin.JsonAsync(HttpMethod.Put, "/admin/api/settings", settings)).Status);
         Assert.Equal(("local", "claude-uj-modell"), (live.Fallback, live.ClaudeApi.Model));

@@ -910,3 +910,12 @@ secret name and a UI entry.
   letters are limited to 20,000 characters, so that tier is not modelled.
 - The address must be https; a Claude key is refused in these fields.
 Checked against the real servers only with a wrong key.
+
+### D-1219 Mistral, EU endpoint only
+`mistral_api` uses `CloudApiClient` with `https://api.eu.mistral.ai/v1`; the validator refuses any other host, because the
+general endpoint does not promise where a request is processed. Default prices include the 10% regional surcharge.
+- The EU endpoint serves a part of the models, so the health check looks for the chosen one in its model list.
+- Which reasoning levels Mistral 5 Nano takes is not documented: "none" is tried first, then "low", then nothing.
+- Error details of Mistral can quote the refused input (the letter); only the place and the reason are shown and logged.
+- Every provider has its own tile on the settings page (user request); the collective "Más felhős AI" tile is gone.
+Checked against the real endpoint only with a wrong key.

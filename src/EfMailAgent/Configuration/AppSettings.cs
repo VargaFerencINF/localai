@@ -29,17 +29,18 @@ public static class LlmProviders
     public const string ClaudeApi = "claude_api";
     public const string ZaiApi = "zai_api";
     public const string AlibabaApi = "alibaba_api";
+    public const string MistralApi = "mistral_api";
     public const string Mock = "mock";
 
-    public static readonly IReadOnlyList<string> All = [Ollama, OpenAiCompatible, ClaudeCli, ClaudeApi, ZaiApi, AlibabaApi, Mock];
+    public static readonly IReadOnlyList<string> All = [Ollama, OpenAiCompatible, ClaudeCli, ClaudeApi, MistralApi, AlibabaApi, ZaiApi, Mock];
 
     /// <summary>Providers with an own API key that bill per letter. The program never switches to one of these by itself.</summary>
-    public static readonly IReadOnlyList<string> PaidApis = [ClaudeApi, ZaiApi, AlibabaApi];
+    public static readonly IReadOnlyList<string> PaidApis = [ClaudeApi, MistralApi, AlibabaApi, ZaiApi];
 
     /// <summary>Providers that send the letters out of this machine.</summary>
     public static bool IsCloud(string provider) => provider == ClaudeCli || PaidApis.Contains(provider);
 
-    public static string CloudName(string provider) => provider switch { ZaiApi => "Z.AI", AlibabaApi => "Alibaba Cloud", _ => "Claude" };
+    public static string CloudName(string provider) => provider switch { ZaiApi => "Z.AI", AlibabaApi => "Alibaba Cloud", MistralApi => "Mistral", _ => "Claude" };
 }
 
 public static class LlmFallbacks
@@ -100,12 +101,28 @@ public sealed class LlmSettings
         },
     };
 
+    /// <summary>Mistral, only through its EU endpoint: the general one does not promise where a letter is processed. Prices include the 10% of the region.</summary>
+    public CloudApiSettings MistralApi { get; set; } = new()
+    {
+        BaseUrl = MistralEuUrl,
+        Model = "mistral-5-nano",
+        Prices = new()
+        {
+            ["mistral-5-nano"] = new() { Input = 0.1155m, Output = 0.33m },
+            ["mistral-5-flash"] = new() { Input = 0.231m, Output = 0.66m },
+            ["mistral-small-2603"] = new() { Input = 0.165m, Output = 0.66m },
+        },
+    };
+
+    public const string MistralEuUrl = "https://api.eu.mistral.ai/v1";
+
     /// <summary>Model, limits and prices of a paid API; null for the other providers.</summary>
     public PaidApiSettings? PaidApi(string provider) => provider switch
     {
         LlmProviders.ClaudeApi => ClaudeApi,
         LlmProviders.ZaiApi => ZaiApi,
         LlmProviders.AlibabaApi => AlibabaApi,
+        LlmProviders.MistralApi => MistralApi,
         _ => null,
     };
 

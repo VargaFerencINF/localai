@@ -4,11 +4,12 @@
 
 const STATUS_LABELS = { queued: 'sorban', processing: 'feldolgozás alatt', done: 'kész', needs_review: 'ellenőrzendő', failed: 'hiba' };
 const ROW_STATUS_LABELS = { ok: 'rendben', ellenorzendo: 'ellenőrzendő' };
-const PROVIDERS = { ollama: 'Helyi modell (Ollama)', openai_compatible: 'Helyi modell (OpenAI-kompatibilis)', claude_cli: 'Claude előfizetéssel', claude_api: 'Claude API-kulccsal', zai_api: 'Z.AI (GLM)', alibaba_api: 'Alibaba Cloud (Qwen)', mock: 'Szimuláció (mock)' };
+const PROVIDERS = { ollama: 'Helyi modell (Ollama)', openai_compatible: 'Helyi modell (OpenAI-kompatibilis)', claude_cli: 'Claude előfizetéssel', claude_api: 'Claude API-kulccsal', mistral_api: 'Mistral (EU)', alibaba_api: 'Alibaba (Qwen)', zai_api: 'Z.AI (GLM)', mock: 'Szimuláció (mock)' };
 const CLAUDE_MODELS = [['claude-haiku-5-5', 'gyors, a legolcsóbb'], ['claude-sonnet-5-6', 'erősebb, drágább'], ['claude-opus-5-6', 'a legerősebb, a legdrágább']];
 // Suggested models of the paid APIs with USD prices per million tokens (input, output), 2026-12.
 const API_MODELS = {
   claude_api: [['claude-haiku-5-5', 0.1, 0.5, 'gyors, a legolcsóbb'], ['claude-sonnet-5-6', 2, 10, 'erősebb, drágább'], ['claude-opus-5-6', 4, 20, 'a legerősebb, a legdrágább']],
+  mistral_api: [['mistral-5-nano', 0.1155, 0.33, 'a legolcsóbb'], ['mistral-5-flash', 0.231, 0.66, 'erősebb'], ['mistral-small-2603', 0.165, 0.66, 'régebbi, bevált']],
   zai_api: [['glm-5.3-flash', 0.15, 0.5, 'a jelenlegi kis modell'], ['glm-4.7-flashx', 0.07, 0.4, 'régebbi, olcsóbb'], ['glm-4.7-flash', 0, 0, 'régebbi, ingyenes']],
   alibaba_api: [['qwen3.7-flash', 0.03, 0.13, 'a legolcsóbb'], ['qwen3.8-flash', 0.15, 0.47, 'újabb, erősebb']],
 };
@@ -835,22 +836,21 @@ async function renderSettings(container) {
   }
   const apis = {
     claude_api: paidApi('claude_api', 'api', s.llm.claudeApi, { keyLabel: 'Új kulcs a Claude Console oldaláról', placeholder: 'sk-ant-…' }),
+    mistral_api: paidApi('mistral_api', 'mistral', s.llm.mistralApi, { keyLabel: 'Új kulcs a Mistral oldaláról', placeholder: 'API-kulcs',
+      notes: ['A program csak a Mistral uniós végpontját használja (api.eu.mistral.ai). Az árakban benne van az ezért járó 10% felár.',
+        'Valódi levelek előtt a Mistral fiókodban kapcsold ki, hogy az adataidon taníthassanak, és fogadd el az adatfeldolgozói szerződésüket.'] }),
     alibaba_api: paidApi('alibaba_api', 'ali', s.llm.alibabaApi, { keyLabel: 'Új kulcs az Alibaba Model Studio oldaláról', placeholder: 'sk-…', address: 'régiónként más, és a kulcs is a régióhoz tartozik',
       notes: ['A beírt cím a szingapúri régió. Frankfurti fiókhoz a Model Studio oldalán látható, saját címedet írd be.'] }),
     zai_api: paidApi('zai_api', 'zai', s.llm.zaiApi, { keyLabel: 'Új kulcs a z.ai oldaláról', placeholder: 'API-kulcs', address: 'általában nem kell átírni',
       notes: ['A Z.AI szingapúri cég. Normál API-kulcs és egyenleg kell, a kódoláshoz való előfizetésük (Coding Plan) ehhez nem jó.'] }),
   };
-  const vendor = el('select', { id: 'set-vendor' }, ['alibaba_api', 'zai_api'].map((id) => el('option', { value: id, text: PROVIDERS[id] })));
-  vendor.value = s.llm.provider in apis && s.llm.provider !== 'claude_api' ? s.llm.provider : 'alibaba_api';
-  vendor.addEventListener('change', () => updateMode());
-
-  let mode = s.llm.provider.startsWith('claude_') ? s.llm.provider : s.llm.provider in apis ? 'other' : 'local';
-  const selectedProvider = () => (mode === 'local' ? provider.value : mode === 'other' ? vendor.value : mode);
+  let mode = s.llm.provider === 'claude_cli' || s.llm.provider in apis ? s.llm.provider : 'local';
+  const selectedProvider = () => (mode === 'local' ? provider.value : mode);
   const llmPayload = () => ({
     provider: selectedProvider(), baseUrl: baseUrl.value, model: model.value, timeoutSeconds: Number(timeout.value), temperature: Number(temperature.value),
     numCtx: Number(numCtx.value), think: think.checked, mockDir: mockDir.value, mockDelayMs: Number(mockDelay.value), fallback: fallback.value,
     claudeCli: { path: cliPath.value, model: cliModel.value, allowExtraUsage: cliExtra.checked },
-    claudeApi: apis.claude_api.payload(), zaiApi: apis.zai_api.payload(), alibabaApi: apis.alibaba_api.payload(),
+    claudeApi: apis.claude_api.payload(), mistralApi: apis.mistral_api.payload(), zaiApi: apis.zai_api.payload(), alibabaApi: apis.alibaba_api.payload(),
   });
 
   const fallback = el('select', { id: 'set-fallback' });
@@ -884,13 +884,13 @@ async function renderSettings(container) {
     el('p', { class: 'muted', text: 'A Pro és Max csomag kerete egyéni használatra szól. Folyamatos, felügyelet nélküli munkához az Anthropic az API-kulcsot javasolja.' }),
     el('div', { class: 'form-grid' }, field('Modell', cliModel), field('A claude.exe helye', cliPath)),
     el('label', { class: 'switch' }, cliExtra, 'A keret elfogyása után is dolgozhat, ha a fiókon be van kapcsolva a külön fizetős használat'));
-  const vendorField = el('div', { class: 'form-grid' }, field('Szolgáltató', vendor));
-
   const MODES = [
     ['local', 'Helyi modell', 'Ezen a gépen fut, a levelek nem hagyják el a gépet. Videókártya nélkül lassú.'],
     ['claude_cli', 'Claude előfizetéssel', 'A Claude Code programon keresztül, a Claude-előfizetés keretéből. A levelek az Anthropichoz kerülnek.'],
     ['claude_api', 'Claude API-kulccsal', 'Használat szerint fizetsz, levelenként. A levelek az Anthropichoz kerülnek.'],
-    ['other', 'Más felhős AI', 'Kínai szolgáltatók, saját API-kulccsal: Alibaba (Qwen) vagy Z.AI (GLM). A levelek hozzájuk kerülnek.'],
+    ['mistral_api', 'Mistral (EU)', 'Francia szolgáltató, uniós végponttal. Használat szerint fizetsz. A levelek a Mistralhoz kerülnek.'],
+    ['alibaba_api', 'Alibaba (Qwen)', 'Kínai szolgáltató, olcsó. Használat szerint fizetsz. A levelek az EU-n kívülre is kerülhetnek.'],
+    ['zai_api', 'Z.AI (GLM)', 'Kínai hátterű szolgáltató. Használat szerint fizetsz. A levelek az EU-n kívülre is kerülhetnek.'],
   ];
   const modeBox = el('fieldset', { class: 'mode-cards' }, el('legend', { class: 'visually-hidden', text: 'AI-szolgáltató' }),
     MODES.map(([id, title, text]) => el('label', { class: 'mode-card' },
@@ -899,8 +899,7 @@ async function renderSettings(container) {
   function updateMode() {
     localPanel.hidden = mode !== 'local';
     cliPanel.hidden = mode !== 'claude_cli';
-    vendorField.hidden = mode !== 'other';
-    for (const [id, panel] of Object.entries(apis)) panel.node.hidden = selectedProvider() !== id;
+    for (const [id, panel] of Object.entries(apis)) panel.node.hidden = mode !== id;
     ollamaCard.hidden = mode !== 'local';
     llmStatus.textContent = '';
     drawFallback();
@@ -962,7 +961,7 @@ async function renderSettings(container) {
   container.append(
     el('div', { class: 'page-header' }, el('div', {}, el('h1', { text: 'Beállítások' }), el('p', { class: 'muted', text: `Fájl: ${s.settingsFile}` }))),
     el('div', { class: 'stack' },
-      el('section', { class: 'card', id: 'provider-section' }, el('h2', { text: 'AI-szolgáltató' }), statusBox, modeBox, claudeModels, localPanel, cliPanel, vendorField, ...Object.values(apis).map((a) => a.node),
+      el('section', { class: 'card', id: 'provider-section' }, el('h2', { text: 'AI-szolgáltató' }), statusBox, modeBox, claudeModels, localPanel, cliPanel, ...Object.values(apis).map((a) => a.node),
         el('h3', { text: 'Minden szolgáltatónál' }),
         el('div', { class: 'form-grid' }, field('Időkorlát (mp)', timeout, 'egy levélre'), field('Tartalék szolgáltató', fallback, 'ha a beállított nem tud dolgozni')),
         el('p', { class: 'muted small', text: 'Tartalék nélkül a levelek megvárják a szolgáltatót. A program magától soha nem vált fizetős API-ra, ezért az itt nem választható.' }),

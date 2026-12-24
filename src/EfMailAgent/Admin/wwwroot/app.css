@@ -264,7 +264,7 @@ dialog.style-dialog h2 { margin: 0; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
 /* ---- settings: AI provider ---- */
-.mode-cards { border: 0; margin: 0 0 18px; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(max(230px, 34%), 1fr)); gap: 10px; }
+.mode-cards { border: 0; margin: 0 0 18px; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(max(230px, 30%), 1fr)); gap: 10px; }
 .mode-card { display: flex; gap: 11px; align-items: flex-start; padding: 14px; border: 1px solid var(--border); border-radius: 9px; cursor: pointer; }
 .mode-card:hover { background: var(--surface-2); }
 .mode-card:has(input:checked) { border-color: var(--primary); background: var(--primary-soft); }

@@ -450,3 +450,6 @@
 
 ## 1.5.0: Z.AI and Alibaba (2026-12-24)
 - New paid providers, settings page, docs. 711 C# tests, 61 UI checks. Not tried with a valid key yet.
+
+## 1.6.0: Mistral (EU), one tile per provider (2026-12-24)
+- 720 C# tests, 61 UI checks. Not tried with a valid key yet.

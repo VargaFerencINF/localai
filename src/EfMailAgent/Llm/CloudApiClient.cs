@@ -12,7 +12,7 @@ using EfMailAgent.Security;
 namespace EfMailAgent.Llm;
 
 /// <summary>
-/// Paid APIs with the OpenAI chat format and an own key: Z.AI (GLM) and Alibaba Cloud Model Studio (Qwen). The key is read
+/// Paid APIs with the OpenAI chat format and an own key: Mistral (EU), Alibaba Cloud Model Studio (Qwen) and Z.AI (GLM). The key is read
 /// per call from the secret store and never appears in a message or a log. Thinking is switched off or to its lowest level:
 /// it is billed as output, and copying items out of a letter does not need it.
 /// </summary>
@@ -25,8 +25,15 @@ public sealed partial class CloudApiClient(string provider, CloudApiSettings set
     private readonly SemaphoreSlim _healthLock = new(1, 1);
     private (LlmHealth Health, DateTimeOffset At)? _health;
 
-    /// <summary>Z.AI only promises valid JSON; Alibaba enforces a schema, unless it refused ours once.</summary>
+    /// <summary>Z.AI only promises valid JSON; the others enforce a schema, unless the model refused ours once.</summary>
     private volatile bool _schemaInPrompt = provider == LlmProviders.ZaiApi;
+
+    /// <summary>
+    /// Mistral: which levels a model takes is documented for some models only, so the cheapest is tried first and the next
+    /// one is used from then on when it is refused. The last entry leaves the choice to the model.
+    /// </summary>
+    private static readonly string?[] MistralEfforts = ["none", "low", null];
+    private volatile int _effort;
 
     public string Provider => provider;
 
@@ -38,23 +45,23 @@ public sealed partial class CloudApiClient(string provider, CloudApiSettings set
     public async Task<LlmResponse> CompleteAsync(LlmRequest request, CancellationToken cancellationToken)
     {
         var stopwatch = Stopwatch.StartNew();
-        JsonNode body;
-        try
+        JsonNode? body = null;
+        while (body is null)
         {
-            body = await SendAsync(HttpMethod.Post, "chat/completions", Payload(request), request.Timeout, cancellationToken);
-        }
-        catch (LlmTransportException ex) when (!_schemaInPrompt && ex.Kind == LlmErrorKind.ClientError
-                                               && (ex.Message.Contains("schema", StringComparison.OrdinalIgnoreCase) || ex.Message.Contains("response_format", StringComparison.OrdinalIgnoreCase)))
-        {
-            // The model does not take a schema: describe it in the prompt instead. The answer is validated either way.
-            _schemaInPrompt = true;
-            body = await SendAsync(HttpMethod.Post, "chat/completions", Payload(request), request.Timeout, cancellationToken);
+            try
+            {
+                body = await SendAsync(HttpMethod.Post, "chat/completions", Payload(request), request.Timeout, cancellationToken);
+            }
+            catch (LlmTransportException ex) when (ex.Kind == LlmErrorKind.ClientError && Adapt(ex.Message))
+            {
+                // Refused before any work was done, so nothing was billed.
+            }
         }
 
         var usage = body["usage"];
         var (input, output) = (Count(usage?["prompt_tokens"]), Count(usage?["completion_tokens"]));
         var choice = (body["choices"] as JsonArray)?.FirstOrDefault();
-        var response = new LlmResponse(Text(choice?["message"]?["content"]) ?? "", stopwatch.Elapsed, request.Model, input, output,
+        var response = new LlmResponse(Answer(choice?["message"]?["content"]), stopwatch.Elapsed, request.Model, input, output,
             CachedTokens: Count(usage?["prompt_tokens_details"]?["cached_tokens"]),
             // Cached input is counted at the full price: the discounts differ, and the limit must not be passed because of a guess.
             CostUsd: settings.PriceOf(request.Model)?.Cost(input ?? 0, 0, 0, output ?? 0));
@@ -62,11 +69,27 @@ public sealed partial class CloudApiClient(string provider, CloudApiSettings set
         return Text(choice?["finish_reason"]) switch
         {
             "stop" => response,
-            "length" => throw new LlmTransportException(LlmErrorKind.Other,
+            "length" or "model_length" => throw new LlmTransportException(LlmErrorKind.Other,
                 $"A válasz nem fért bele a megengedett hosszba ({settings.MaxOutputTokens} token). Emeld meg a válasz hosszának korlátját.") { Billed = response },
             "sensitive" or "content_filter" => throw new LlmTransportException(LlmErrorKind.Refused, $"A(z) {Name} tartalomszűrője visszautasította a levelet.") { Billed = response },
             var reason => throw new LlmTransportException(LlmErrorKind.Other, $"A(z) {Name} nem adott teljes választ ({reason ?? "ismeretlen ok"}).") { Billed = response },
         };
+    }
+
+    /// <summary>True when the refusal names something that can be asked in another way.</summary>
+    private bool Adapt(string message)
+    {
+        bool Says(string text) => message.Contains(text, StringComparison.OrdinalIgnoreCase);
+        if (provider == LlmProviders.MistralApi && Says("reasoning") && _effort < MistralEfforts.Length - 1)
+        {
+            _effort++;
+            return true;
+        }
+        if (_schemaInPrompt || !Says("schema") && !Says("response_format"))
+            return false;
+        // The model does not take a schema: describe it in the prompt instead. The answer is validated either way.
+        _schemaInPrompt = true;
+        return true;
     }
 
     private JsonObject Payload(LlmRequest request)
@@ -94,6 +117,11 @@ public sealed partial class CloudApiClient(string provider, CloudApiSettings set
             if (request.Model.StartsWith("qwen", StringComparison.OrdinalIgnoreCase))
                 payload["enable_thinking"] = false;
         }
+        else if (provider == LlmProviders.MistralApi)
+        {
+            if (MistralEfforts[_effort] is { } effort)
+                payload["reasoning_effort"] = effort;
+        }
         else if (GlmVersion().Match(request.Model) is { Success: true } match)
         {
             // From GLM-5.3 on thinking cannot be switched off, and its default is the most expensive level.
@@ -119,7 +147,10 @@ public sealed partial class CloudApiClient(string provider, CloudApiSettings set
             string? error = null;
             try
             {
-                await SendAsync(HttpMethod.Get, "models", null, CheckTimeout, cancellationToken);
+                var list = await SendAsync(HttpMethod.Get, "models", null, CheckTimeout, cancellationToken);
+                // The EU endpoint serves a part of the models only.
+                if (provider == LlmProviders.MistralApi && Models(list) is { Count: > 0 } models && !models.Contains(settings.Model))
+                    error = $"Ez a modell nem érhető el a Mistral uniós végpontján: {settings.Model}. Válassz másikat a Beállításokban.";
             }
             catch (LlmTransportException ex) when (ex.Kind is not (LlmErrorKind.ClientError or LlmErrorKind.Configuration or LlmErrorKind.Other))
             {
@@ -138,6 +169,9 @@ public sealed partial class CloudApiClient(string provider, CloudApiSettings set
             _healthLock.Release();
         }
     }
+
+    private static HashSet<string> Models(JsonNode list) =>
+        [.. (list["data"] as JsonArray ?? []).SelectMany(m => new[] { m?["id"] }.Concat(m?["aliases"] as JsonArray ?? [])).Select(Text).OfType<string>()];
 
     private string RequireKey()
     {
@@ -168,7 +202,7 @@ public sealed partial class CloudApiClient(string provider, CloudApiSettings set
             }
             var error = body is JsonObject ? body["error"] ?? (response.IsSuccessStatusCode ? null : body) : null;
             if (!response.IsSuccessStatusCode || error is not null)
-                throw Classify(response, (error as JsonObject)?["code"]?.ToString() ?? "", ((error as JsonObject)?["message"]?.ToString() ?? "").Replace(key, "***", StringComparison.Ordinal));
+                throw Classify(response, Code(error as JsonObject), Message(error as JsonObject).Replace(key, "***", StringComparison.Ordinal));
             return body as JsonObject ?? throw new LlmTransportException(LlmErrorKind.Other, $"A(z) {Name} válasza nem értelmezhető.");
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
@@ -181,6 +215,18 @@ public sealed partial class CloudApiClient(string provider, CloudApiSettings set
         }
     }
 
+    private static string Code(JsonObject? error) => Text(error?["type"]) == "invalid_model" ? "invalid_model" : error?["code"]?.ToString() ?? "";
+
+    /// <summary>A list of details quotes the refused input (the letter), so only the place and the reason are taken from it.</summary>
+    private static string Message(JsonObject? error) =>
+        Text(error?["message"]) ?? Text(error?["detail"])
+        ?? string.Join("; ", ((error?["detail"] ?? error?["message"]?["detail"]) as JsonArray ?? []).OfType<JsonObject>().Take(3)
+            .Select(d => $"{string.Join('.', (d["loc"] as JsonArray ?? []).Select(l => l?.ToString()))}: {Text(d["msg"])}"));
+
+    /// <summary>Plain text, or a list of parts when the model thinks; the thoughts are left out.</summary>
+    private static string Answer(JsonNode? content) =>
+        Text(content) ?? string.Concat((content as JsonArray ?? []).Where(p => Text(p?["type"]) == "text").Select(p => Text(p?["text"])));
+
     /// <summary>Error codes: docs.z.ai/api-reference/api-code and the Model Studio error code page.</summary>
     private LlmTransportException Classify(HttpResponseMessage response, string code, string message)
     {
@@ -191,7 +237,7 @@ public sealed partial class CloudApiClient(string provider, CloudApiSettings set
             "1308" or "1310" or "1316" or "1317" or "1318" or "1319" or "1320" or "1321" => (LlmErrorKind.UsageLimit, "A fiók kerete most elfogyott."),
             "1311" or "1315" => (LlmErrorKind.AuthRequired, "Az API-kulcs nem jogosult erre a modellre."),
             "1301" or "data_inspection_failed" or "DataInspectionFailed" => (LlmErrorKind.Refused, "A tartalomszűrő visszautasította a levelet."),
-            "1211" or "1221" or "1222" or "model_not_found" => (LlmErrorKind.Configuration, $"A beállított modell nem érhető el ({settings.Model})."),
+            "1211" or "1221" or "1222" or "model_not_found" or "invalid_model" => (LlmErrorKind.Configuration, $"A beállított modell nem érhető el ({settings.Model})."),
             _ when response.StatusCode is HttpStatusCode.Unauthorized => (LlmErrorKind.AuthRequired, "Az API-kulcs hibás, visszavonták, vagy nem ehhez a címhez (régióhoz) tartozik."),
             _ when response.StatusCode is HttpStatusCode.Forbidden => (LlmErrorKind.AuthRequired, "Az API-kulcs nem jogosult erre a kérésre."),
             _ when response.StatusCode is HttpStatusCode.PaymentRequired => (LlmErrorKind.Billing, "A fiókon elfogyott az egyenleg."),

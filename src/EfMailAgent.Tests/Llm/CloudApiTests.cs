@@ -77,6 +77,48 @@ public class CloudApiTests
         Assert.Contains("proba_sema", server.Requests[2].Body!["messages"]![0]!["content"]!.GetValue<string>());
     }
 
+    [Fact]
+    public async Task Mistral_uses_the_eu_address_and_the_lowest_effort_the_model_takes()
+    {
+        var parts = """{"choices":[{"message":{"content":[{"type":"thinking","thinking":[{"type":"text","text":"hm"}]},{"type":"text","text":"{\"a\":1}"}]},"finish_reason":"stop"}],"usage":{"prompt_tokens":1000,"completion_tokens":100}}""";
+        var (client, server) = Create(LlmProviders.MistralApi, i => i == 0 ? (400, """{"object":"error","message":"reasoning_effort none is not supported","type":"invalid_request_error","code":"3051"}""") : (200, parts));
+
+        var response = await client.CompleteAsync(Request("mistral-5-nano"), default);
+        await client.CompleteAsync(Request("mistral-5-nano"), default);
+
+        Assert.All(server.Requests, r => Assert.Equal("https://api.eu.mistral.ai/v1/chat/completions", r.Url));
+        Assert.Equal(["none", "low", "low"], server.Requests.Select(r => r.Body!["reasoning_effort"]!.GetValue<string>()));
+        Assert.All(server.Requests, r => Assert.Equal("json_schema", r.Body!["response_format"]!["type"]!.GetValue<string>()));
+        Assert.Equal("{\"a\":1}", response.Content);
+    }
+
+    [Fact]
+    public async Task Mistral_error_details_do_not_quote_the_letter()
+    {
+        var (client, server) = Create(LlmProviders.MistralApi, _ => (422, """{"detail":[{"type":"x","loc":["body","messages"],"msg":"Field wrong","input":"titkos levél"}]}"""));
+        var error = await Assert.ThrowsAsync<LlmTransportException>(() => client.CompleteAsync(Request("mistral-5-nano"), default));
+        Assert.Contains("body.messages: Field wrong", error.Message);
+        Assert.DoesNotContain("titkos", error.Message);
+        Assert.Single(server.Requests);
+    }
+
+    [Theory]
+    [InlineData("mistral-5-nano", true)]
+    [InlineData("masik", false)]
+    public async Task Mistral_model_must_exist_at_the_eu_endpoint(string id, bool ok) =>
+        Assert.Equal(ok, (await Create(LlmProviders.MistralApi, _ => (200, """{"data":[{"id":"ID","aliases":[]}]}""".Replace("ID", id))).Client.CheckHealthAsync(default)).Reachable);
+
+    [Theory]
+    [InlineData("https://api.mistral.ai/v1", false)]
+    [InlineData("https://api.eu.mistral.ai/v1", true)]
+    public void Mistral_address_can_only_be_the_eu_one(string url, bool valid)
+    {
+        var settings = new AppSettings();
+        settings.Server.Token = new string('x', 40);
+        settings.Llm.MistralApi.BaseUrl = url;
+        Assert.Equal(valid, SettingsValidator.Validate(settings).Count() == 0);
+    }
+
     [Theory]
     [InlineData("glm-5.3-flash", "low", null)]
     [InlineData("glm-5.4", "low", null)]
@@ -102,6 +144,9 @@ public class CloudApiTests
     [InlineData(LlmProviders.ZaiApi, 429, "1310", LlmErrorKind.UsageLimit)]
     [InlineData(LlmProviders.ZaiApi, 400, "1211", LlmErrorKind.Configuration)]
     [InlineData(LlmProviders.ZaiApi, 400, "1301", LlmErrorKind.Refused)]
+    [InlineData(LlmProviders.MistralApi, 401, "", LlmErrorKind.AuthRequired)]
+    [InlineData(LlmProviders.MistralApi, 400, "invalid_model", LlmErrorKind.Configuration)]
+    [InlineData(LlmProviders.MistralApi, 429, "1300", LlmErrorKind.RateLimited)]
     [InlineData(LlmProviders.AlibabaApi, 401, "invalid_api_key", LlmErrorKind.AuthRequired)]
     [InlineData(LlmProviders.AlibabaApi, 400, "Arrearage", LlmErrorKind.Billing)]
     [InlineData(LlmProviders.AlibabaApi, 429, "insufficient_quota", LlmErrorKind.RateLimited)]

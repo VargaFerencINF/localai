@@ -624,26 +624,35 @@ try {
     await page.click('#api-panel button:has-text("Kulcs törlése")');
     await until(async () => (await page.textContent('#api-panel .key-state')).includes('Még nincs'), 'a kulcs nem törlődött');
   });
-  await check('Más felhős AI: Alibaba és Z.AI külön kulccsal, a másik kulcsa megmarad, Claude-kulcsot nem fogad el', async () => {
-    await page.check('input[name="llm-mode"][value="other"]');
-    assert(await page.isVisible('#ali-panel') && !(await page.isVisible('#zai-panel')) && !(await page.isVisible('#api-panel')), 'nem az Alibaba mezői látszanak');
-    await page.fill('#set-ali-key', 'sk-ant-api03-rossz-helyre-masolt-kulcs');
-    await page.click('#ali-panel .save-key');
-    await until(async () => (await page.textContent('#ali-panel')).includes('Ez nem Alibaba Cloud API-kulcs'), 'elfogadta a Claude-kulcsot');
-    await page.fill('#set-ali-key', 'sk-felulet-teszt-alibaba-QWEN');
-    await page.click('#ali-panel .save-key');
-    await until(async () => (await page.textContent('#ali-panel .key-state')).includes('…QWEN'), 'a kulcs vége nem látszik');
-    await shot(page, '15-mas-felhos-ai');
-    await page.selectOption('#set-vendor', 'zai_api');
-    assert(await page.isVisible('#zai-panel') && !(await page.isVisible('#ali-panel')), 'nem a Z.AI mezői látszanak');
-    assert((await page.textContent('#zai-panel .key-state')).includes('Még nincs'), 'a két szolgáltató kulcsa összekeveredett');
+  await check('Mistral, Alibaba, Z.AI: külön csempe, külön kulcs, Claude-kulcsot nem fogadnak el', async () => {
+    const tiles = await page.locator('input[name="llm-mode"]').evaluateAll((t) => t.map((x) => x.value));
+    assert(tiles.join() === 'local,claude_cli,claude_api,mistral_api,alibaba_api,zai_api', `a csempék: ${tiles}`);
+    const names = { mistral: 'mistral_api', ali: 'alibaba_api', zai: 'zai_api' };
+    for (const [prefix, mode] of Object.entries(names)) {
+      await page.check(`input[name="llm-mode"][value="${mode}"]`);
+      for (const other of ['api', ...Object.keys(names)]) assert((await page.isVisible(`#${other}-panel`)) === (other === prefix), `${mode}: a(z) ${other} mezői hibásan látszanak`);
+      assert((await page.textContent(`#${prefix}-panel .key-state`)).includes('Még nincs'), 'a szolgáltatók kulcsa összekeveredett');
+      await page.fill(`#set-${prefix}-key`, 'sk-ant-api03-rossz-helyre-masolt-kulcs');
+      await page.click(`#${prefix}-panel .save-key`);
+      await until(async () => (await page.textContent(`#${prefix}-panel`)).includes('API-kulcs. Másold be újra'), 'elfogadta a Claude-kulcsot');
+      await page.fill(`#set-${prefix}-key`, `felulet-teszt-kulcs-${prefix.toUpperCase().slice(0, 3)}X`);
+      await page.click(`#${prefix}-panel .save-key`);
+      await until(async () => (await page.textContent(`#${prefix}-panel .key-state`)).includes(`…${prefix.toUpperCase().slice(0, 3)}X`), 'a kulcs vége nem látszik');
+    }
     await page.fill('#set-zai-model', 'glm-4.7-flashx');
     await page.locator('#set-zai-model').blur();
     assert((await page.inputValue('#set-zai-input')) === '0.07', 'az ismert modell ára nem töltődött ki');
-    await page.selectOption('#set-vendor', 'alibaba_api');
-    dialogAnswers.push(true);
-    await page.click('#ali-panel button:has-text("Kulcs törlése")');
-    await until(async () => (await page.textContent('#ali-panel .key-state')).includes('Még nincs'), 'a kulcs nem törlődött');
+    for (const [prefix, mode] of Object.entries(names)) {
+      await page.check(`input[name="llm-mode"][value="${mode}"]`);
+      dialogAnswers.push(true);
+      await page.click(`#${prefix}-panel button:has-text("Kulcs törlése")`);
+      await until(async () => (await page.textContent(`#${prefix}-panel .key-state`)).includes('Még nincs'), 'a kulcs nem törlődött');
+    }
+    await page.check('input[name="llm-mode"][value="mistral_api"]');
+    assert((await page.locator('#set-mistral-url').count()) === 0, 'a Mistral címe átírható');
+    await until(async () => (await page.locator('#toasts > *, .toast').count()) === 0, 'az értesítések nem tűntek el', 15_000);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await shot(page, '15-mistral');
     await page.check('input[name="llm-mode"][value="claude_api"]');
   });
   await check('„Kapcsolat tesztelése” hiányzó kulcsnál és hiányzó claude.exe-nél: érthető hiba, mentés nélkül', async () => {

@@ -8,7 +8,7 @@ namespace EfMailAgent.Admin;
 
 public sealed record LlmSettingsDto(string Provider, string BaseUrl, string Model, int TimeoutSeconds, double Temperature, int NumCtx,
     bool Think, string MockDir, int MockDelayMs, string? Fallback = null, string? LocalProvider = null, ClaudeCliDto? ClaudeCli = null, PaidApiDto? ClaudeApi = null,
-    PaidApiDto? ZaiApi = null, PaidApiDto? AlibabaApi = null);
+    PaidApiDto? ZaiApi = null, PaidApiDto? AlibabaApi = null, PaidApiDto? MistralApi = null);
 
 public sealed record ClaudeCliDto(string Path, string Model, bool AllowExtraUsage);
 
@@ -44,7 +44,8 @@ public sealed class SettingsService(EffectiveSettings settings, LlmHealthCache h
             new LlmSettingsDto(s.Llm.Provider, s.Llm.BaseUrl, s.Llm.Model, s.Llm.TimeoutSeconds, s.Llm.Temperature, s.Llm.NumCtx, s.Llm.Think,
                 s.Llm.MockDir, s.Llm.MockDelayMs, s.Llm.Fallback, s.Llm.LocalProvider,
                 new ClaudeCliDto(s.Llm.ClaudeCli.Path, s.Llm.ClaudeCli.Model, s.Llm.ClaudeCli.AllowExtraUsage),
-                PaidApiDto.From(s.Llm.ClaudeApi), PaidApiDto.From(s.Llm.ZaiApi), PaidApiDto.From(s.Llm.AlibabaApi)),
+                PaidApiDto.From(s.Llm.ClaudeApi), PaidApiDto.From(s.Llm.ZaiApi), PaidApiDto.From(s.Llm.AlibabaApi),
+                PaidApiDto.From(s.Llm.MistralApi)),
             new CsvSettingsDto(s.Csv.Delimiter, s.Csv.DecimalSeparator, s.Csv.Encoding, s.Csv.LockRetrySeconds),
             s.Paths.Output, settings.OutputDir, s.Server.Port,
             token.Length > 8 ? $"{token[..4]}…{token[^4..]}" : "****", s.App.TimeZone, settings.SettingsFile, settings.DataDirectory.Path);
@@ -122,6 +123,7 @@ public sealed class SettingsService(EffectiveSettings settings, LlmHealthCache h
         ApplyApi(target.ClaudeApi, update.ClaudeApi);
         ApplyApi(target.ZaiApi, update.ZaiApi);
         ApplyApi(target.AlibabaApi, update.AlibabaApi);
+        ApplyApi(target.MistralApi, update.MistralApi);
     }
 
     private static void ApplyApi(PaidApiSettings target, PaidApiDto? api)
@@ -161,6 +163,7 @@ public sealed class SettingsService(EffectiveSettings settings, LlmHealthCache h
         llm["ClaudeApi"] = JsonSerializer.SerializeToNode(newLlm.ClaudeApi);
         llm["ZaiApi"] = JsonSerializer.SerializeToNode(newLlm.ZaiApi);
         llm["AlibabaApi"] = JsonSerializer.SerializeToNode(newLlm.AlibabaApi);
+        llm["MistralApi"] = JsonSerializer.SerializeToNode(newLlm.MistralApi);
         var csv = Section("Csv");
         csv["Delimiter"] = update.Csv.Delimiter;
         csv["DecimalSeparator"] = update.Csv.DecimalSeparator;

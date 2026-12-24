@@ -52,6 +52,7 @@ public static class ComparisonReport
         LlmProviders.ClaudeCli => "Claude előfizetéssel",
         LlmProviders.ClaudeApi => "Claude API-kulccsal",
         LlmProviders.ZaiApi => "Z.AI (GLM)",
+        LlmProviders.MistralApi => "Mistral (EU)",
         LlmProviders.AlibabaApi => "Alibaba (Qwen)",
         LlmProviders.Ollama => "Helyi modell (Ollama)",
         LlmProviders.OpenAiCompatible => "Helyi modell (OpenAI-kompatibilis)",

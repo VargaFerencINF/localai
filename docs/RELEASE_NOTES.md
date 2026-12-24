@@ -1,5 +1,15 @@
 # EfMailAgent kiadási megjegyzések
 
+## 1.6.0 (2026-12-24)
+
+- **Új AI-szolgáltató: Mistral (EU).** Saját API-kulccsal, havi költségplafonnal. A program kizárólag az uniós végpontot
+  használja, a cím nem írható át. Az árakban benne van az uniós feldolgozás 10%-os felára.
+- **Minden szolgáltató külön csempét kapott** a Beállításokban: helyi modell, Claude előfizetéssel, Claude API, Mistral,
+  Alibaba, Z.AI. A „Más felhős AI” gyűjtőcsempe megszűnt.
+
+**Még nincs kipróbálva:** a Mistral, az Alibaba és a Z.AI érvényes kulccsal, valódi levéllel. Valódi levelek előtt
+kapcsold ki a Mistral-fiókban, hogy az adataidon taníthassanak.
+
 ## 1.5.0 (2026-12-24)
 
 - **Új AI-mód: „Más felhős AI”.** Az **Alibaba (Qwen)** és a **Z.AI (GLM)** API-ja saját kulccsal beköthető, és bármikor

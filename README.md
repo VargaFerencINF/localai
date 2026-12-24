@@ -19,14 +19,16 @@ egyértelmű, azt ellenőrzendőnek jelöli, és megírja, miért.
 Cikkszámot csak egyértelmű találatnál tölt ki. Ha a levélben „0,18-as monofil” áll, és kétféle ilyen van, a cikkszám
 üres marad, és a sor felsorolja mindkettőt.
 
-## Négyféle AI közül választhatsz
+## Hatféle AI közül választhatsz
 
 | Mód | Költség | Elhagyja a levél a gépet? |
 |---|---|---|
 | **Helyi modell** (Ollama, LM Studio) | nincs | nem |
 | **Claude előfizetéssel** (Claude Code) | az előfizetés kerete | igen, az Anthropichoz |
 | **Claude API-kulccsal** | levelenként, havi plafonnal | igen, az Anthropichoz |
-| **Más felhős AI** (Alibaba Qwen, Z.AI GLM) | levelenként, havi plafonnal | igen, a választott szolgáltatóhoz |
+| **Mistral** | levelenként, havi plafonnal | igen, a Mistral uniós végpontjára |
+| **Alibaba (Qwen)** | levelenként, havi plafonnal | igen, az EU-n kívülre is |
+| **Z.AI (GLM)** | levelenként, havi plafonnal | igen, az EU-n kívülre is |
 
 A mód a Beállításokban bármikor átváltható, és egy beépített próbalevéllel rögtön ki is próbálható. A program magától
 soha nem vált fizetős API-ra.
@@ -37,7 +39,7 @@ soha nem vált fizetős API-ra.
 
 - Windows 10, 11 vagy Windows Server
 - Thunderbird, bejelentkezett felhasználóval, folyamatosan futva
-- a négy AI-mód egyike
+- a hat AI-mód egyike
 
 A telepítő a programot, a Windows-szolgáltatást és a Thunderbird-bővítményt is beállítja.
 
@@ -49,7 +51,7 @@ Two parts run on the same Windows machine:
 
 - **EfMailAgent.exe** (`src/EfMailAgent`): .NET 10 Windows Service + CLI + localhost HTTP API + embedded admin UI. Owns
   the rules, the persistent SQLite queue, the sequential worker, the LLM clients (Ollama, OpenAI-compatible, Claude Code,
-  Claude API, Z.AI, Alibaba, mock), JSON Schema validation, master data matching and the CSV writer.
+  Claude API, Mistral, Alibaba, Z.AI, mock), JSON Schema validation, master data matching and the CSV writer.
 - **Thunderbird add-on** (`addon/`): MailExtension (Manifest V3, vanilla JS). Watches new mail, pre-filters by subject
   using matchers downloaded from the exe, submits matching mail, and tags messages with the job status.
 
@@ -88,7 +90,7 @@ Source map:
 |---|---|
 | `src/EfMailAgent/Rules`, `Matching` | rule loading, validation, schema builder, subject normalisation |
 | `src/EfMailAgent/Jobs` | SQLite database, migrations, queue |
-| `src/EfMailAgent/Llm` | `ILlmClient`, Ollama, OpenAI-compatible, Claude Code, Claude API, `CloudApiClient` (Z.AI, Alibaba), mock provider |
+| `src/EfMailAgent/Llm` | `ILlmClient`, Ollama, OpenAI-compatible, Claude Code, Claude API, `CloudApiClient` (Mistral, Alibaba, Z.AI), mock provider |
 | `src/EfMailAgent/MasterData` | item and partner lists, code matching |
 | `src/EfMailAgent/Comparison` | accuracy, time and cost of the providers (`compare`) |
 | `src/EfMailAgent/Processing` | prompt builder, sanitiser, validator, processor, worker, daily summary |

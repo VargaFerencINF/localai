@@ -18,7 +18,7 @@ A rendszer két részből áll, mindkettő ugyanazon a Windows szerveren fut:
 | **EfMailAgent Thunderbird bővítmény** | Figyeli a beérkező leveleket. Ha a tárgy illik egy szabályra, beküldi a levelet a szolgáltatásnak, és címkével jelzi az állapotát. |
 
 Az AI többféle lehet, a **Beállítások** oldalon választható: **helyi modell** (Ollama vagy LM Studio), **Claude
-előfizetéssel**, **Claude API-kulccsal** vagy **más felhős AI-val** (Alibaba Qwen, Z.AI GLM). **Helyi modellnél a levelek tartalma nem hagyja el a céget. A
+előfizetéssel**, **Claude API-kulccsal** **Mistral**, **Alibaba (Qwen)** vagy **Z.AI (GLM)** API-kulccsal. **Helyi modellnél a levelek tartalma nem hagyja el a céget. A
 többinél a levelek a választott szolgáltatóhoz kerülnek.** A beállításuk leírása: `TELEPITES.md`.
 
 ```

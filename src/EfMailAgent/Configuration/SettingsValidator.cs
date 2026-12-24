@@ -29,7 +29,7 @@ public static class SettingsValidator
             errors.Add($"Llm.LocalProvider ismeretlen: '{s.Llm.LocalProvider}'.");
         if (s.Llm.ClaudeApi.QuickRetries is < 0 or > 10)
             errors.Add($"Llm.ClaudeApi.QuickRetries érvénytelen: {s.Llm.ClaudeApi.QuickRetries} (0 és 10 közötti szám kell).");
-        foreach (var (provider, name) in new[] { (LlmProviders.ClaudeApi, "ClaudeApi"), (LlmProviders.ZaiApi, "ZaiApi"), (LlmProviders.AlibabaApi, "AlibabaApi") })
+        foreach (var (provider, name) in new[] { (LlmProviders.ClaudeApi, "ClaudeApi"), (LlmProviders.ZaiApi, "ZaiApi"), (LlmProviders.AlibabaApi, "AlibabaApi"), (LlmProviders.MistralApi, "MistralApi") })
         {
             var api = s.Llm.PaidApi(provider)!;
             var active = s.Llm.Provider == provider;
@@ -47,6 +47,8 @@ public static class SettingsValidator
             if (api is CloudApiSettings cloud && !(Uri.TryCreate(cloud.BaseUrl, UriKind.Absolute, out var url) && url.UserInfo.Length == 0
                                                    && (url.Scheme == Uri.UriSchemeHttps || url is { Scheme: "http", IsLoopback: true })))
                 errors.Add($"Llm.{name}.BaseUrl érvénytelen: '{cloud.BaseUrl}' (https:// kezdetű cím kell).");
+            else if (provider == LlmProviders.MistralApi && api is CloudApiSettings { BaseUrl: var address } && new Uri(address) is { IsLoopback: false } eu && eu.Host != new Uri(LlmSettings.MistralEuUrl).Host)
+                errors.Add($"Llm.{name}.BaseUrl csak a Mistral uniós címe lehet: {LlmSettings.MistralEuUrl}");
         }
         if (s.Llm.NumCtx < 0)
             errors.Add($"Llm.NumCtx nem lehet negatív: {s.Llm.NumCtx}.");

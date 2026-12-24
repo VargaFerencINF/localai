@@ -12,6 +12,7 @@ public static class SecretNames
     {
         Configuration.LlmProviders.ClaudeApi => ClaudeApiKey,
         Configuration.LlmProviders.ZaiApi => "zai-api-key",
+        Configuration.LlmProviders.MistralApi => "mistral-api-key",
         Configuration.LlmProviders.AlibabaApi => "alibaba-api-key",
         _ => throw new ArgumentOutOfRangeException(nameof(provider), provider, "This provider has no key."),
     };

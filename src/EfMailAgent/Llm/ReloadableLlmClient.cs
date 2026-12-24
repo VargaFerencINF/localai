@@ -27,7 +27,7 @@ public sealed class ReloadableLlmClient(EffectiveSettings settings) : ILlmRouter
     private ILlmClient Get(string provider)
     {
         var llm = settings.Settings.Llm;
-        var key = $"{llm.BaseUrl}|{llm.MockDir}|{llm.MockDelayMs}|{llm.ClaudeCli.Path}|{llm.ClaudeCli.Model}|{llm.ClaudeApi.Model}|{llm.ZaiApi.BaseUrl}|{llm.ZaiApi.Model}|{llm.AlibabaApi.BaseUrl}|{llm.AlibabaApi.Model}";
+        var key = $"{llm.BaseUrl}|{llm.MockDir}|{llm.MockDelayMs}|{llm.ClaudeCli.Path}|{llm.ClaudeCli.Model}|{llm.ClaudeApi.Model}|{llm.ZaiApi.BaseUrl}|{llm.ZaiApi.Model}|{llm.AlibabaApi.BaseUrl}|{llm.AlibabaApi.Model}|{llm.MistralApi.BaseUrl}|{llm.MistralApi.Model}";
         lock (_lock)
         {
             if (key != _key)
