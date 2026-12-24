@@ -188,7 +188,7 @@ function startFakeOllama() {
       prompt_eval_count: 300, prompt_eval_duration: 3_000_000_000, eval_count: 120, eval_duration: 12_000_000_000 });
     json(404, { error: 'not found' });
   });
-  return new Promise((resolve) => srv.listen(0, '127.0.0.1', () => resolve({ srv, url: `http://127.0.0.1:${srv.address().port}` })));
+  return new Promise((resolve) => srv.listen(0, '127.0.0.1', () => resolve({ srv, models, url: `http://127.0.0.1:${srv.address().port}` })));
 }
 
 // ---------- page helpers ----------
@@ -969,6 +969,111 @@ try {
     await page.click('text=Továbbiak betöltése');
     await more;
     await page.unroute('**/admin/api/overview', { behavior: 'ignoreErrors' }).catch(() => {});
+  });
+
+  await check('a listában átkapcsolt szabályt a nyitott rule.yaml mentése nem kapcsolja vissza', async () => {
+    await go(page, '#/szabalyok/reklamacio');
+    const editor = page.locator('textarea.code');
+    await until(async () => (await editor.inputValue()).includes('enabled: true'), 'nem bekapcsolt szabály nyílt meg');
+    await editor.press('Control+End');
+    await editor.pressSequentially('\n# megjegyzés');
+    await page.click('.rule-item:has-text("Reklamáció") .switch');
+    await until(async () => (await editor.inputValue()).includes('enabled: false'), 'a szöveg nem követte a kapcsolót');
+    assert((await editor.inputValue()).includes('# megjegyzés'), 'a beírt szöveg elveszett');
+    await page.click('.split button.primary:has-text("Mentés")');
+    await until(async () => (await page.textContent('.split')).includes('Mentve.'), 'nincs visszajelzés');
+    assert(!(await page.isChecked('.rule-item:has-text("Reklamáció") input')), 'a mentés visszakapcsolta');
+  });
+  await check('be nem tölthető fájlnál nincs üres, menthető szerkesztő', async () => {
+    const before = consoleErrors.length;
+    await page.route('**/file?path=prompt.md', (route) => route.abort());
+    await page.click('.tab:has-text("prompt.md")');
+    await until(async () => (await page.textContent('.split')).includes('nem tölthető be'), 'nincs hibaüzenet');
+    assert((await page.locator('textarea.code').count()) === 0, 'üres szerkesztő jelent meg');
+    await page.unroute('**/file?path=prompt.md');
+    await page.click('.split button:has-text("Újra")');
+    await page.locator('textarea.code').waitFor();
+    consoleErrors.length = before;
+  });
+  await check('egy sorba írt output: érthető üzenet, nem HTTP 500', async () => {
+    await go(page, '#/naplo');
+    await go(page, '#/szabalyok/reklamacio');
+    const editor = page.locator('textarea.code');
+    await until(async () => (await editor.inputValue()).includes('output:'), 'nem a rule.yaml nyílt meg');
+    const old = await editor.inputValue();
+    const columns = '[{ name: partner_nev, type: string, required: true, description: "x" }]';
+    await editor.fill(old.replace(/^output:[\s\S]*$/m, `output: { mode: append, file: "a.csv", rows_path: rows, columns: ${columns} }\n`));
+    await page.click('.split button.primary:has-text("Mentés")');
+    await until(async () => (await page.textContent('.split')).includes('Mentve.'), 'nem menthető');
+    await go(page, '#/beallitasok');
+    const row = page.locator('#output-section tr', { hasText: 'Reklamáció feldolgozás' });
+    await row.locator('input').fill('masik.csv');
+    await row.locator('button:has-text("Mentés")').click();
+    await until(async () => (await row.textContent()).includes('egy sorba van írva'), 'nincs érthető üzenet');
+    await go(page, '#/szabalyok/reklamacio');
+    await until(async () => (await editor.inputValue()).includes('output: {'), 'nem töltődött be');
+    await editor.fill(old);
+    await page.click('.split button.primary:has-text("Mentés")');
+    await until(async () => (await page.textContent('.split')).includes('Mentve.'), 'nem állítható vissza');
+  });
+  await check('a sor saját Mentés gombja után nincs téves „nincs mentve” kérdés', async () => {
+    await go(page, '#/beallitasok');
+    const row = page.locator('#output-section tr', { hasText: 'Reklamáció feldolgozás' });
+    await row.locator('input').fill('panasz_{yyyy}.csv');
+    await row.locator('button:has-text("Mentés")').click();
+    await until(async () => (await row.textContent()).includes('Mentve'), 'nincs „Mentve”');
+    page.lastDialog = null;
+    await go(page, '#/naplo');
+    assert(!page.lastDialog, `fölösleges kérdés: ${page.lastDialog}`);
+  });
+  await check('hibás szám egy nem látható csempén: megnevezi a szolgáltatót és a mezőt', async () => {
+    await go(page, '#/beallitasok');
+    await page.click('.mode-card:has-text("Claude API")');
+    await page.fill('#set-api-max', '500');
+    await page.click('.mode-card:has-text("Helyi modell")');
+    await page.click('.save-bar button.primary');
+    await until(async () => (await page.textContent('.save-bar')).includes('Claude API-kulccsal: „Leghosszabb válasz'), 'nem derül ki, hol a hiba');
+    await page.click('.mode-card:has-text("Claude API")');
+    await page.fill('#set-api-max', '8000');
+  });
+  await check('a beírt API-kulcsot a nagy Mentés gomb is tárolja', async () => {
+    await page.click('.mode-card:has-text("Mistral")');
+    await page.fill('#set-mistral-key', 'felulet-teszt-kulcs-QRST');
+    await page.click('.save-bar button.primary');
+    await until(async () => (await page.textContent('#mistral-panel .key-state')).includes('…QRST'), 'a kulcs nem tárolódott').catch(async (e) => { throw new Error(`${e.message} ${await page.textContent('.save-bar')}`); });
+    dialogAnswers.push(true);
+    await page.click('#mistral-panel button:has-text("Kulcs törlése")');
+    await until(async () => (await page.textContent('#mistral-panel .key-state')).includes('Még nincs'), 'a kulcs nem törlődött');
+    await page.click('.mode-card:has-text("Helyi modell")');
+    await page.click('.save-bar button.primary');
+    await until(async () => (await page.textContent('.save-bar')).includes('Mentve'), 'nincs mentés');
+  });
+  await check('modellváltás a telepítőben mentetlen módosítás mellett: a Mentés nem állítja vissza a régit', async () => {
+    fakeOllama.models.push('llama3.2:1b');
+    await go(page, '#/naplo');
+    await go(page, '#/beallitasok');
+    await page.waitForSelector('#installed-models');
+    await page.selectOption('#set-provider', 'ollama');
+    await page.fill('#set-baseurl', fakeOllama.url);
+    await page.fill('#set-model', 'llama3.2:1b');
+    await page.click('.save-bar button.primary');
+    await until(async () => (await page.textContent('.save-bar')).includes('Mentve'), 'nincs mentés');
+    await page.fill('#set-timeout', '301');
+    dialogAnswers.push(true);
+    await page.locator('#installed-models tr', { hasText: 'llama3.2:1b' }).locator('button:has-text("qwen3.5:4b")').click();
+    await until(async () => (await page.inputValue('#set-model')) === 'qwen3.5:4b', 'a mező a régi modellt mutatja');
+    await page.click('.save-bar button.primary');
+    await until(async () => (await page.textContent('.save-bar')).includes('Mentve'), 'nincs mentés');
+    assert((await page.textContent('#llm-status')).includes('qwen3.5:4b'), 'a régi modell jött vissza');
+    await go(page, '#/attekintes');
+  });
+  await check('levélpanel: az üres részére kattintva nyitva marad, a mögötte lévőre bezárul', async () => {
+    await page.locator('tbody tr .open-letter').first().click();
+    await page.waitForSelector('#drawer dl');
+    await page.mouse.click(1300, 890);
+    assert(await page.isVisible('#drawer'), 'a panelen belüli kattintás bezárta');
+    await page.mouse.click(100, 500);
+    await page.waitForSelector('#drawer', { state: 'hidden' });
   });
 
   await section('14. Kijelentkezés és kilépés');

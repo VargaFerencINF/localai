@@ -30,12 +30,50 @@ export function covers(text, other) {
   return wanted.length === 0 || wanted.filter((w) => known.has(w)).length / wanted.length >= 0.9;
 }
 
+/** At most MAX_TEXT characters, never cutting an emoji in half (the exe refuses half of one). */
+export function cutText(value) {
+  if (value.length <= MAX_TEXT) return value;
+  const last = value.charCodeAt(MAX_TEXT - 1);
+  return value.slice(0, last >= 0xd800 && last <= 0xdbff ? MAX_TEXT - 1 : MAX_TEXT);
+}
+
+/**
+ * The text parts to read, chosen by the structure of the letter: of "alternative" versions one is taken, parts that stand
+ * one after the other are all taken. `contents` are the parts of listInlineTextParts() (properly decoded); null when the two
+ * do not describe the same parts.
+ */
+export function chooseParts(root, contents) {
+  const leaves = [];
+  const walk = (part) => {
+    const type = String(part?.contentType ?? '').toLowerCase();
+    if (isInlineText(part, type)) {
+      leaves.push(type.split(';')[0].trim());
+      const content = contents[leaves.length - 1]?.content ?? '';
+      return content.trim() ? [{ html: type.startsWith('text/html'), content }] : [];
+    }
+    const versions = (part?.parts ?? []).map(walk).filter((v) => v.length);
+    if (!type.startsWith('multipart/alternative')) return versions.flat();
+    const plain = versions.find((v) => v.every((p) => !p.html));
+    const rich = versions.findLast((v) => v !== plain) ?? plain ?? [];
+    // "This letter can only be read as HTML" is not the letter.
+    return plain && size(plain) * 3 >= size(rich) ? plain : rich;
+  };
+  const chosen = walk(root);
+  const listed = contents.map((c) => String(c.contentType ?? '').toLowerCase().split(';')[0].trim());
+  return leaves.length === listed.length && leaves.every((type, i) => type === listed[i]) ? chosen : null;
+}
+
+const size = (parts) => parts.reduce((sum, p) => sum + p.content.replace(/<(style|script|head)\b[\s\S]*?<\/\1\s*>|<[^>]+>|\s+/gi, '').length, 0);
+
+function isInlineText(part, type) {
+  return Boolean(part) && !part.name && (type.startsWith('text/plain') || type.startsWith('text/html')) && typeof part.body === 'string';
+}
+
 /** Walks a messages.getFull() MessagePart tree (fallback when listInlineTextParts is unavailable). */
 export function collectInlineTextParts(part, result = []) {
   if (!part) return result;
   const type = String(part.contentType ?? '').toLowerCase();
-  const isAttachment = Boolean(part.name) && !type.startsWith('multipart/');
-  if (!isAttachment && (type.startsWith('text/plain') || type.startsWith('text/html')) && typeof part.body === 'string') {
+  if (isInlineText(part, type)) {
     result.push({ contentType: part.contentType, content: part.body });
   }
   for (const child of part.parts ?? []) collectInlineTextParts(child, result);

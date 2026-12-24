@@ -46,6 +46,7 @@ public sealed class JobWorker(JobQueue queue, JobProcessor processor, EffectiveS
         while (!stoppingToken.IsCancellationRequested)
         {
             Job? job;
+            DateTimeOffset? next = null;
             try
             {
                 if (processor.ActivePause() is { } pause)
@@ -55,6 +56,8 @@ public sealed class JobWorker(JobQueue queue, JobProcessor processor, EffectiveS
                     continue;
                 }
                 job = queue.DequeueNext();
+                if (job is null)
+                    next = queue.NextScheduledAttempt();
             }
             catch (Exception ex)
             {
@@ -65,7 +68,6 @@ public sealed class JobWorker(JobQueue queue, JobProcessor processor, EffectiveS
 
             if (job is null)
             {
-                var next = queue.NextScheduledAttempt();
                 var wait = next is null ? idle : TimeSpan.FromTicks(Math.Clamp((next.Value - DateTimeOffset.UtcNow).Ticks, 0, idle.Ticks));
                 await WaitAsync(wait, stoppingToken);
                 continue;

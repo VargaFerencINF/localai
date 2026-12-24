@@ -8,7 +8,7 @@ import { backoffMs } from './backoff.js';
 import { loadConfig } from './config.js';
 import { htmlToText } from './htmlToText.js';
 import { compileMatcher, findBestMatch } from './normalize.js';
-import { buildPayload, canonicalMessageId, collectInlineTextParts, covers, MAX_TEXT, pickBodies } from './payload.js';
+import { buildPayload, canonicalMessageId, chooseParts, collectInlineTextParts, covers, cutText, MAX_TEXT, pickBodies } from './payload.js';
 import { TAGS, hasAiTag, isTerminal, replaceAiTag, tagForStatus } from './tags.js';
 
 export const ALARM_POLL = 'efmailagent-poll';
@@ -19,6 +19,8 @@ export const OUTBOX_LIMIT = 500;
 export const HISTORY_LIMIT = 20;
 export const PENDING_LIMIT = 500;
 
+export const REVIEW_LIMIT = 200;
+const REVIEW_DAYS = 14;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export function createAgent({ messenger, fetch, log = console, now = () => Date.now() }) {
@@ -76,12 +78,25 @@ export function createAgent({ messenger, fetch, log = console, now = () => Date.
     return (await getState('tagKeys', null)) ?? (await ensureTags());
   }
 
-  async function setStatusTag(tbMessageId, status) {
+  /**
+   * Thunderbird's own message number changes at every restart and when a letter is moved, so it is only a hint: the letter is
+   * recognized by its Message-ID. Without that check a stranger's letter could get the tag.
+   */
+  async function findLetter(tbMessageId, messageId) {
+    const isIt = (header) => header && (!messageId || canonicalMessageId(header.headerMessageId) === messageId);
+    const header = await messenger.messages.get(tbMessageId).catch(() => null);
+    if (isIt(header)) return [header];
+    if (!messageId) return [];
+    const found = [];
+    for await (const hit of iterateList(await messenger.messages.query({ headerMessageId: messageId.slice(1, -1) }))) if (isIt(hit)) found.push(hit);
+    return found;
+  }
+
+  async function setStatusTag(tbMessageId, messageId, status) {
     const keys = await tagKeys();
-    const header = await messenger.messages.get(tbMessageId);
-    if (!header) return;
-    const tags = replaceAiTag(header.tags, Object.values(keys), keys[tagForStatus(status)]);
-    await messenger.messages.update(tbMessageId, { tags });
+    for (const header of await findLetter(tbMessageId, messageId)) {
+      await messenger.messages.update(header.id, { tags: replaceAiTag(header.tags, Object.values(keys), keys[tagForStatus(status)]) });
+    }
   }
 
   // ---------- matchers & menus ----------
@@ -115,25 +130,28 @@ export function createAgent({ messenger, fetch, log = console, now = () => Date.
   // ---------- submission ----------
 
   async function extractBodies(tbMessageId) {
-    let parts;
-    if (typeof messenger.messages.listInlineTextParts === 'function') {
-      parts = await messenger.messages.listInlineTextParts(tbMessageId);
-    } else {
-      parts = collectInlineTextParts(await messenger.messages.getFull(tbMessageId));
-    }
+    const toText = async (html) => (typeof messenger.messengerUtilities?.convertToPlainText === 'function'
+      ? messenger.messengerUtilities.convertToPlainText(html)
+      : htmlToText(html));
+    const full = await messenger.messages.getFull(tbMessageId);
+    const parts = typeof messenger.messages.listInlineTextParts === 'function'
+      ? await messenger.messages.listInlineTextParts(tbMessageId)
+      : collectInlineTextParts(full);
     const { text, htmls } = pickBodies(parts);
-    const cut = (value) => (value.length > MAX_TEXT ? value.slice(0, MAX_TEXT) : value);
+    const chosen = chooseParts(full, parts);
     let bodyText = text ?? '';
-    for (const html of htmls) {
-      const converted = typeof messenger.messengerUtilities?.convertToPlainText === 'function'
-        ? await messenger.messengerUtilities.convertToPlainText(html)
-        : htmlToText(html);
-      // Usually the same letter in two versions; only what the plain text does not have is added.
-      if (!bodyText.trim()) bodyText = converted;
-      else if (!covers(bodyText, converted)) bodyText += `\n\n${converted}`;
+    if (chosen) {
+      bodyText = (await Promise.all(chosen.map((p) => (p.html ? toText(p.content) : p.content)))).join('\n\n');
+    } else {
+      // The structure is unknown: whatever the plain text does not have is added.
+      for (const html of htmls) {
+        const converted = await toText(html);
+        if (!bodyText.trim()) bodyText = converted;
+        else if (!covers(bodyText, converted)) bodyText += `\n\n${converted}`;
+      }
     }
     const html = htmls.join('\n');
-    return { bodyText: cut(bodyText), bodyHtml: text === null && html && html.length <= MAX_TEXT ? html : null };
+    return { bodyText: cutText(bodyText), bodyHtml: text === null && html && html.length <= MAX_TEXT ? html : null };
   }
 
   async function attachmentNames(tbMessageId) {
@@ -170,20 +188,44 @@ export function createAgent({ messenger, fetch, log = console, now = () => Date.
   /** After 200/202: tag the message (only now), remember open jobs for polling. */
   async function accepted(tbMessageId, payload, response) {
     // The exe has the letter now: a tag that cannot be set (moved or deleted message) must not send it again.
-    await setStatusTag(tbMessageId, response.status).catch((e) => warn(`Címke nem állítható: ${payload.subject}: ${e.message}`));
+    await setStatusTag(tbMessageId, payload.messageId, response.status).catch((e) => warn(`Címke nem állítható: ${payload.subject}: ${e.message}`));
     if (!isTerminal(response.status)) {
       const open = await getState('openJobs', {});
       open[response.jobId] = { tbMessageId, messageId: payload.messageId, subject: payload.subject, since: now() };
       await setState('openJobs', open);
+    } else {
+      await watchForRerun(response.jobId, { tbMessageId, messageId: payload.messageId, subject: payload.subject }, response.status);
     }
     await addHistory({ at: now(), jobId: response.jobId, ruleId: response.ruleId, status: response.status, subject: payload.subject, duplicate: Boolean(response.duplicate) });
     info(`Beküldve: ${payload.subject} -> feladat ${response.jobId} (${response.status}${response.duplicate ? ', már ismert' : ''}).`);
   }
 
+  /** A failed or doubtful letter can be run again in the program; its tag has to follow for a while. */
+  async function watchForRerun(jobId, letter, status) {
+    const watched = await getState('reviewJobs', {});
+    delete watched[jobId];
+    if (status !== 'done') watched[jobId] = { ...letter, status, since: now() };
+    const recent = Object.entries(watched).filter(([, w]) => w.since > now() - REVIEW_DAYS * DAY_MS).slice(-REVIEW_LIMIT);
+    await setState('reviewJobs', Object.fromEntries(recent));
+  }
+
+  async function checkReruns() {
+    const client = await api();
+    for (const [id, letter] of Object.entries(await getState('reviewJobs', {}))) {
+      const job = await client.job(id);
+      if (job && !isTerminal(job.status)) continue; // running right now
+      if (job && job.status !== letter.status) {
+        await setStatusTag(letter.tbMessageId, letter.messageId, job.status).catch((e) => warn(`Címke nem állítható (${id}): ${e.message}`));
+        await updateHistoryStatus(id, job.status);
+      }
+      if (!job || job.status !== letter.status) await watchForRerun(id, letter, job?.status ?? 'done');
+    }
+  }
+
   /** A letter that will not be processed must be visible: tag and history entry. */
-  async function notSubmitted(tbMessageId, subject, reason) {
+  async function notSubmitted(tbMessageId, messageId, subject, reason) {
     warn(`Nem küldhető be: ${subject}: ${reason}`);
-    await setStatusTag(tbMessageId, 'failed').catch(() => {});
+    await setStatusTag(tbMessageId, messageId, 'failed').catch(() => {});
     await addHistory({ at: now(), status: 'failed', subject: subject ?? '', error: reason });
   }
 
@@ -213,7 +255,7 @@ export function createAgent({ messenger, fetch, log = console, now = () => Date.
           info(`Nem illeszkedik egyik szabályra sem (az exe döntése): ${payload.subject}`);
           return 'no-match';
         }
-        await notSubmitted(tbMessageId, payload.subject, `az EfMailAgent elutasította (HTTP ${error.status}): ${error.message}`);
+        await notSubmitted(tbMessageId, payload.messageId, payload.subject, `az EfMailAgent elutasította (HTTP ${error.status}): ${error.message}`);
         return 'rejected';
       }
       return enqueueOutbox(tbMessageId, payload, error);
@@ -223,7 +265,7 @@ export function createAgent({ messenger, fetch, log = console, now = () => Date.
   async function submitMessage(header, folder, { source, ruleId } = {}) {
     const payload = await createPayload(header, folder, source ?? 'auto', ruleId);
     if (!payload.messageId) {
-      await notSubmitted(header.id, header.subject, 'a levélnek nincs Message-ID fejléce');
+      await notSubmitted(header.id, '', header.subject, 'a levélnek nincs Message-ID fejléce');
       return 'rejected';
     }
     return submitPayload(header.id, payload);
@@ -233,7 +275,12 @@ export function createAgent({ messenger, fetch, log = console, now = () => Date.
 
   async function compiledMatchers() {
     const cached = await getState('matchers', null);
-    return cached ? cached.matchers.map(compileMatcher) : null;
+    if (!cached) return null;
+    return cached.matchers.map((matcher) => {
+      const compiled = compileMatcher(matcher);
+      if (matcher.subjectRegex && !compiled.regex) warn(`A(z) ${matcher.name ?? matcher.ruleId} szabály reguláris kifejezése a Thunderbirdben nem használható: ${matcher.subjectRegex}`);
+      return compiled;
+    });
   }
 
   async function isWatched(folder) {
@@ -246,8 +293,8 @@ export function createAgent({ messenger, fetch, log = console, now = () => Date.
   /** New mail arrived before matchers were ever downloaded: remember it until they are. */
   async function rememberPending(header) {
     const pending = await getState('pendingMatch', []);
-    if (pending.length >= PENDING_LIMIT || pending.includes(header.id)) return;
-    pending.push(header.id);
+    if (pending.length >= PENDING_LIMIT || pending.some((p) => p.id === header.id)) return;
+    pending.push({ id: header.id, messageId: canonicalMessageId(header.headerMessageId) });
     await setState('pendingMatch', pending);
   }
 
@@ -260,10 +307,11 @@ export function createAgent({ messenger, fetch, log = console, now = () => Date.
       await setState('pendingMatch', pending);
       return;
     }
-    for (const id of pending) {
-      const header = await messenger.messages.get(id).catch(() => null);
+    for (const entry of pending) {
+      const { id, messageId } = typeof entry === 'object' ? entry : { id: entry }; // up to 1.8.0 only the number was stored
+      const [header] = messageId ? await findLetter(id, messageId).catch(() => []) : [];
       if (!header || !findBestMatch(header.subject, matchers)) continue;
-      await submitMessage(header, header.folder, { source: 'auto' }).catch((e) => notSubmitted(id, header.subject, `a Thunderbird nem tudja beolvasni (${e.message})`));
+      await submitMessage(header, header.folder, { source: 'auto' }).catch((e) => notSubmitted(header.id, messageId, header.subject, `a Thunderbird nem tudja beolvasni (${e.message})`));
     }
   }
 
@@ -314,7 +362,7 @@ export function createAgent({ messenger, fetch, log = console, now = () => Date.
         await accepted(entry.tbMessageId, entry.payload, response);
       } catch (error) {
         if (error instanceof ApiError && error.kind === 'rejected') {
-          if (error.status !== 422) await notSubmitted(entry.tbMessageId, entry.payload.subject, `az EfMailAgent nem fogadta el (HTTP ${error.status})`);
+          if (error.status !== 422) await notSubmitted(entry.tbMessageId, entry.payload.messageId, entry.payload.subject, `az EfMailAgent nem fogadta el (HTTP ${error.status})`);
           continue; // 400/422: a permanent answer, retrying would not help
         }
         entry.attempts += 1;
@@ -345,8 +393,9 @@ export function createAgent({ messenger, fetch, log = console, now = () => Date.
         continue;
       }
       if (isTerminal(job.status)) {
-        await setStatusTag(open[id].tbMessageId, job.status).catch((e) => warn(`Címke nem állítható (${id}): ${e.message}`));
+        await setStatusTag(open[id].tbMessageId, open[id].messageId, job.status).catch((e) => warn(`Címke nem állítható (${id}): ${e.message}`));
         await updateHistoryStatus(id, job.status);
+        await watchForRerun(id, open[id], job.status);
         info(`Feladat ${id} befejeződött: ${job.status}.`);
         delete open[id];
       }
@@ -367,6 +416,7 @@ export function createAgent({ messenger, fetch, log = console, now = () => Date.
     return exclusive(async () => {
       if (name === ALARM_MATCHERS) {
         await refreshMatchers().catch((e) => warn(`Szabályok frissítése sikertelen: ${e.message}`));
+        await checkReruns().catch(() => {}); // the exe is not reachable: next time
         await processPendingMatch().catch((e) => warn(`A függő levelek beküldése sikertelen: ${e.message}`));
       } else if (name === ALARM_POLL) {
         await checkRulesVersion().catch(() => {});
@@ -441,7 +491,12 @@ export function createAgent({ messenger, fetch, log = console, now = () => Date.
     return exclusive(async () => {
       const results = [];
       for await (const header of iterateList(clickInfo.selectedMessages)) {
-        results.push(await submitMessage(header, header.folder, { source: 'manual', ruleId }));
+        try {
+          results.push(await submitMessage(header, header.folder, { source: 'manual', ruleId }));
+        } catch (error) {
+          await notSubmitted(header.id, canonicalMessageId(header.headerMessageId), header.subject, `a Thunderbird nem tudja beolvasni (${error.message})`);
+          results.push('rejected');
+        }
       }
       return results;
     });
@@ -465,5 +520,12 @@ export function createAgent({ messenger, fetch, log = console, now = () => Date.
     }
   }
 
-  return { onStartup, onNewMail, onAlarm, onMenuClicked, onRuntimeMessage, backfill, flushOutbox, pollJobs, refreshMatchers, ensureTags };
+  /** Alarms do not come back by themselves when the add-on was switched off and on. */
+  async function ensureAlarms() {
+    const names = (await messenger.alarms.getAll()).map((a) => a.name);
+    if (!names.includes(ALARM_POLL)) messenger.alarms.create(ALARM_POLL, { periodInMinutes: 1 });
+    if (!names.includes(ALARM_MATCHERS)) messenger.alarms.create(ALARM_MATCHERS, { periodInMinutes: 15 });
+  }
+
+  return { ensureAlarms, onStartup, onNewMail, onAlarm, onMenuClicked, onRuntimeMessage, backfill, flushOutbox, pollJobs, refreshMatchers, ensureTags };
 }

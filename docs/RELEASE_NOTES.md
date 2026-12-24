@@ -1,5 +1,32 @@
 # EfMailAgent kiadási megjegyzések
 
+## 1.8.1 (2026-12-24)
+
+**Hibajavító kiadás, frissíteni ajánlott.** Újabb átvizsgálás 43 hibát talált, köztük néhányat, amit az 1.8.0 hozott.
+A teljes lista: `docs/HIBAK_1.8.1.md`.
+
+**Rendelések:**
+
+- Hasonló nevű partner („Balin Kft.” és „Bálint Kft.”) már nem kapja meg a másik kódját. Ismeretlen címről csak a betűre
+  azonos név fogadható el.
+- A „harcsahorog” nem lesz „pontyozó horog”, és az „1.000 db” akkor is ellenőrzendő, ha az AI 1-nek olvasta.
+- **Kevesebb fölösleges ellenőrzés:** a szokásos írásmódokat is érti („80 g-os”, „gömb ólom”, „epres”, „2 részes”,
+  „horgászbot”), és jó cikkszám mellett nem akad fenn egy laza leíráson („feeder orsó 4000”).
+- Ha a vevő a mi levelünkre válaszol, nem minket vesz eredeti feladónak.
+
+**Thunderbird-bővítmény:**
+
+- Újraindítás után a címke a jó levélre kerül. Eddig más levél is megkaphatta, és emiatt új rendelés maradhatott ki.
+- A levél két változatából egyet küld el, így a tételek nem duplázódnak. Az egymás utáni részek mind bekerülnek.
+- Újrafuttatás után a címke követi az új eredményt (legfeljebb 15 perc múlva).
+
+**Felület és működés:**
+
+- A nyitott szabály mentése nem kapcsolja vissza a listában átkapcsolt szabályt, és be nem tölthető fájl nem menthető üresen.
+- A nagy Mentés gomb a beírt API-kulcsot is tárolja. Modellfrissítés után nem jön vissza a régi modell.
+- Megszakadt kapcsolatnál a fizetős AI-t nem hívja végtelenül, és a becsült költséget is elszámolja.
+- A Start menü ikonja akkor is megnyitja a felületet, ha az AI nem válaszol.
+
 ## 1.8.0 (2026-12-24)
 
 **Hibajavító kiadás.** Az átvizsgálás 62 hibát talált, mindet javítottuk. A részletes listák: `docs/HIBAK_KOD.md` és

@@ -78,6 +78,9 @@ public sealed record Job
     /// <summary>Set just before the rows are written to the CSV; without ExportedAt the write was interrupted.</summary>
     public DateTimeOffset? ExportStartedAt { get; init; }
 
+    /// <summary>How many rows that write was about to add; kept over failed runs in between.</summary>
+    public int? ExportRows { get; init; }
+
     /// <summary>Set once the rows are in a CSV file: they are never written again.</summary>
     public DateTimeOffset? ExportedAt { get; init; }
 }

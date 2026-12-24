@@ -85,3 +85,7 @@ test('several text parts are all kept, the HTML version of the same text is not 
   assert.ok(covers('Kérünk 10 db botot', 'kérünk 10 db BOTOT'));
   assert.ok(!covers('Lásd a táblázatot', 'Lásd a táblázatot: 10 db feeder bot, 5 csomag horog'));
 });
+
+test('accented HTML letters are decoded without Thunderbird\'s own converter', () => {
+  assert.equal(htmlToText('<p>K&eacute;rn&eacute;nk h&aacute;rom &Uacute;sz&oacute;t &ndash; 2&euro;, &#337;szi</p>'), 'Kérnénk három Úszót – 2€, őszi');
+});

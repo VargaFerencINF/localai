@@ -9,12 +9,16 @@ public readonly record struct Measure(double From, double To, string Unit)
 {
     /// <summary>Same value; a missing unit matches the plain number of any unit ("0,22" ~ "0,22 mm", "4000" ~ "4000").</summary>
     public bool Fits(Measure other) =>
-        Unit == Pack || other.Unit == Pack ? Unit == other.Unit && Near(From, other.From)
+        IsCount || other.IsCount ? Unit == other.Unit && Near(From, other.From)
         : Unit == other.Unit ? Near(From, other.From) && Near(To, other.To)
         : (Unit.Length == 0 || other.Unit.Length == 0) && Near(Plain, other.Plain) && Near(PlainTo, other.PlainTo);
 
     /// <summary>Unit of a pack count ("10 db/csomag"), which must never pass for a size.</summary>
     public const string Pack = "db";
+    public const string Parts = "reszes";
+
+    /// <summary>Counts something ("10 db", "2 részes"), so it only matters when the other name counts the same thing.</summary>
+    public bool IsCount => Unit is Pack or Parts;
 
     public double Plain { get; init; }
     public double PlainTo { get; init; }
@@ -35,7 +39,7 @@ public static partial class MasterText
     {
         ["mm"] = ("mm", 1), ["cm"] = ("mm", 10), ["m"] = ("mm", 1000), ["g"] = ("g", 1), ["gr"] = ("g", 1), ["dkg"] = ("g", 10), ["kg"] = ("g", 1000),
         ["lb"] = ("lb", 1), ["lbs"] = ("lb", 1), ["lumen"] = ("lumen", 1), ["lm"] = ("lumen", 1),
-        ["db"] = (Measure.Pack, 1), ["darab"] = (Measure.Pack, 1), ["darabos"] = (Measure.Pack, 1),
+        ["db"] = (Measure.Pack, 1), ["darab"] = (Measure.Pack, 1), ["darabos"] = (Measure.Pack, 1), ["reszes"] = (Measure.Parts, 1), ["reszbol"] = (Measure.Parts, 1),
     };
 
     private static readonly (string Stem, string Unit)[] UnitWords =
@@ -51,7 +55,7 @@ public static partial class MasterText
 
     /// <summary>Words without meaning for the choice, and spellings that differ too much for the similarity check.</summary>
     private static readonly HashSet<string> Ignored = ["a", "az", "es", "db", "darab", "meret", "meretu", "meretben", "meretes", "tipusu", "fajta", "kerek", "is", "atmero", "atmeroju", "vastag", "vastagsagu", "hossz", "hosszu", "hosszusagu", "suly", "sulyu", "szin", "szinu", "szinben", "kiszereles", "kiszerelesu"];
-    private static readonly Dictionary<string, string> Spellings = new(StringComparer.Ordinal) { ["fider"] = "feeder", ["fidder"] = "feeder", ["metod"] = "method", ["horgot"] = "horog", ["horgok"] = "horog", ["horgokat"] = "horog", ["horgos"] = "horog" };
+    private static readonly Dictionary<string, string> Spellings = new(StringComparer.Ordinal) { ["fider"] = "feeder", ["fidder"] = "feeder", ["metod"] = "method", ["horgot"] = "horog", ["horgok"] = "horog", ["horgokat"] = "horog", ["horgos"] = "horog", ["nelkul"] = "nelkuli", ["epres"] = "eper" };
 
     [GeneratedRegex(@"(?<![\p{L}\d.,])(?<f>\d+/\d+)(?!\d)|(?<![\p{L}\d])(?<a>\d+(?:[.,]\d+)?)\s*(?:-|–)\s*(?<b>\d+(?:[.,]\d+)?)(?![\d])|(?<a>\d+(?:[.,]\d+)?)|(?<w>\p{L}+)")]
     private static partial Regex Token();
@@ -79,6 +83,16 @@ public static partial class MasterText
             folded = folded.Replace($" {form} ", " ").Replace($" {form}. ", " ");
         return folded.Trim();
     }
+
+    /// <summary>
+    /// The name of a partner as a key: case, accents, spaces, hyphens, "és" and the legal form do not matter, every other letter
+    /// and number does. Names differ by one letter ("Balin" / "Bálint"), so a partner is never accepted on similarity alone.
+    /// </summary>
+    public static string PartnerKey(string name) =>
+        string.Concat(PartnerWord().Matches(WithoutLegalForm(name.Replace(',', ' '))).Select(m => m.Value).Where(w => w != "es"));
+
+    [GeneratedRegex(@"[\p{L}\d]+")]
+    private static partial Regex PartnerWord();
 
     /// <summary>A code without spacing and case: "km 025 300", "KM-025-300" and "km025300" are the same.</summary>
     public static string Code(string text) => string.Concat(Fold(text).Where(char.IsAsciiLetterOrDigit)).ToUpperInvariant();
@@ -129,7 +143,13 @@ public static partial class MasterText
                         next = "";
                 }
                 if (UnitOf(next) is { } unit)
+                {
                     i++;
+                    // "80 g-os", "3 lb-s": the ending belongs to the unit.
+                    if (i + 1 < tokens.Count && folded[tokens[i].Index + tokens[i].Length] is '-' && tokens[i + 1].Groups["w"].Success
+                        && tokens[i + 1].Index == tokens[i].Index + tokens[i].Length + 1 && (tokens[i + 1].Value == "s" || NumberEnding().IsMatch(tokens[i + 1].Value)))
+                        i++;
+                }
                 else
                     unit = "";
                 measures.Add(Create(from, to, unit));
@@ -195,7 +215,7 @@ public static partial class MasterText
     public const double SameWord = 0.8;
 
     /// <summary>
-    /// 0..1; tolerates endings ("kosarat"), long abbreviations ("monof", "gyorskap"), the head of a compound ("ernyo" in
+    /// 0..1 for a word of a letter (a) and a known word (b); tolerates endings ("kosarat"), long abbreviations ("monof", "gyorskap"), the head of a compound ("ernyo" in
     /// "horgaszernyo") and typos. The first half of a compound is only a hint: a "botzsák" is not a "bot".
     /// </summary>
     public static double Similarity(string a, string b)
@@ -214,8 +234,9 @@ public static partial class MasterText
             var rest = longer[shorter.Length..];
             return Ending().IsMatch(rest) || shorter.Length >= 5 && rest.Length <= 4 || shorter.Length >= 6 && rest.Length <= 6 ? 0.92 : 0.6;
         }
+        // The other way round the letter says more than the name: a "harcsahorog" is not just any "horog".
         if (shorter.Length >= 4 && longer.EndsWith(shorter, StringComparison.Ordinal))
-            return 0.85;
+            return b.Length > a.Length ? 0.85 : 0.6;
         var prefix = 0;
         while (prefix < shorter.Length && shorter[prefix] == longer[prefix])
             prefix++;

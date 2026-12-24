@@ -325,4 +325,17 @@ public class RuleLoaderTests
     private static void AssertError(RuleSet set, string folder, string messagePart) =>
         Assert.True(set.Issues.Any(i => !i.IsWarning && i.Folder == folder && i.Message.Contains(messagePart)),
             $"Expected error containing \"{messagePart}\" for '{folder}'. Issues:\n" + string.Join("\n", set.Issues.Select(i => $"[{i.Folder}] {i}")));
+
+    [Theory]
+    [InlineData("(?i)rma", false)]
+    [InlineData("(?>rma)x", false)]
+    [InlineData("\\Arma", false)]
+    [InlineData("^(?:rma|csere)\\d+$", true)]
+    [InlineData("(?=rma)r", true)]
+    public void Regex_that_the_addon_cannot_run_is_refused(string pattern, bool valid)
+    {
+        using var tmp = new TempDir();
+        RuleFolderBuilder.Create(tmp, "regex", RuleFolderBuilder.ValidYaml.Replace("subject_contains: [\"teszt\"]", $"subject_regex: '{pattern}'"));
+        Assert.Equal(valid, RuleLoader.LoadAll(tmp.Combine("rules")).Rules.Count == 1);
+    }
 }

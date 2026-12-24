@@ -179,6 +179,8 @@ public static partial class RuleLoader
                 try
                 {
                     SubjectMatcher.CreateRegex(regex);
+                    if (NotInJavaScript().Match(regex) is { Success: true } odd)
+                        Error($"A 'subject_regex' kifejezésben a '{odd.Value}' a Thunderbirdben nem működik. A tárgy már kisbetűs és ékezet nélküli, ezért a '(?i)' nem is kell; az elejét a '^', a végét a '$' jelöli.");
                     var withoutEscapes = RegexEscapeRegex().Replace(regex, "");
                     if (withoutEscapes.Any(c => char.IsUpper(c) || (char.IsLetter(c) && c > 127)))
                         Warn("A 'subject_regex' a normalizált (kisbetűs, ékezet nélküli) tárgyra fut; a benne lévő nagybetűs vagy ékezetes betűk sosem fognak illeszkedni.");
@@ -462,6 +464,10 @@ public static partial class RuleLoader
             return null;
         }
     }
+
+    /// <summary>The add-on runs the same pattern in JavaScript, which lacks these or reads them differently.</summary>
+    [GeneratedRegex(@"\(\?(?:[imnsx]*-?[imnsx]+[:)]|>|#|'|\()|(?<=(?:^|[^\\])(?:\\\\)*)\\[AZzG]")]
+    private static partial Regex NotInJavaScript();
 
     private static string DescribeYamlError(YamlException ex)
     {

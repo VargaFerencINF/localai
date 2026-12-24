@@ -42,7 +42,7 @@ public static class PolicyFile
 
         try
         {
-            var node = JsonNode.Parse(text, documentOptions: new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
+            var node = JsonNode.Parse(text, documentOptions: new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip, AllowDuplicateProperties = false });
             if (node is not JsonObject root)
                 return new PolicyFileContent(PolicyFileState.Malformed, null, "a fájl gyökere nem JSON objektum");
             if (root["policies"] is { } policies && policies is not JsonObject)
@@ -109,15 +109,15 @@ public static class PolicyFile
     public static AddonPolicy? Read(JsonObject? root, string extensionId)
     {
         var policies = root?["policies"] as JsonObject;
-        var settings = policies?["ExtensionSettings"]?[extensionId] as JsonObject;
-        var managed = policies?["3rdparty"]?["Extensions"]?[extensionId] as JsonObject;
+        var settings = Child(Child(policies, "ExtensionSettings"), extensionId);
+        var managed = Child(Child(Child(policies, "3rdparty"), "Extensions"), extensionId);
         if (settings is null && managed is null)
             return null;
         return new AddonPolicy(extensionId, Str(settings?["install_url"]), Str(managed?["serverUrl"]), Str(managed?["token"]));
     }
 
     public static string? InstallationMode(JsonObject? root, string extensionId) =>
-        Str(root?["policies"]?["ExtensionSettings"]?[extensionId]?["installation_mode"]) is { Length: > 0 } mode ? mode : null;
+        Str(Child(Child(Child(root, "policies"), "ExtensionSettings"), extensionId)?["installation_mode"]) is { Length: > 0 } mode ? mode : null;
 
     public static string Serialize(JsonObject root) => root.ToJsonString(WriteOptions) + Environment.NewLine;
 
@@ -150,6 +150,9 @@ public static class PolicyFile
         parent[key] = created; // a non-object value under one of our keys is replaced; Load() rejects a non-object "policies"
         return created;
     }
+
+    /// <summary>Null when the value is missing or of another kind: other programs may have written anything there.</summary>
+    private static JsonObject? Child(JsonObject? parent, string key) => parent?[key] as JsonObject;
 
     private static string Str(JsonNode? node) =>
         node is JsonValue value && value.TryGetValue<string>(out var s) ? s : "";

@@ -339,4 +339,46 @@ public class OrderPipelineTests
         Assert.Equal("WP-08-S", row.Values["cikkszam"]!.GetValue<string>());
         Assert.Equal(review ? RowStatus.NeedsReview : RowStatus.Ok, row.Status);
     }
+
+    [Theory]
+    [InlineData("1.000 db bot", "1.000", "db", true)]
+    [InlineData("2.500 db bot", "2.5", "db", true)]
+    [InlineData("1.000 db bot", "1000", "db", false)]
+    [InlineData("0,250 kg bot", "0.25", "kg", false)]
+    [InlineData("2,5 kg bot", "2.5", "kg", false)]
+    [InlineData("2,5 doboz bot", "2.5", "doboz", true)]
+    public void Misread_thousands_need_review(string line, string quantity, string unit, bool review)
+    {
+        var item = JsonNode.Parse(Item())!.AsObject();
+        (item["eredeti_szoveg"], item["mennyiseg"], item["egyseg"]) = (line, JsonNode.Parse(quantity), unit);
+        Assert.Equal(review ? RowStatus.NeedsReview : RowStatus.Ok, Assert.Single(Validate(Answer(item.ToJsonString())).Rows).Status);
+    }
+
+    [Fact]
+    public async Task Broken_connection_costs_attempts_and_ends()
+    {
+        var llm = new ScriptedLlm(Fail(LlmErrorKind.ConnectionLost, null));
+        using var harness = Harness(llm);
+        var job = harness.Enqueue();
+        await harness.ProcessNextAsync();
+        Assert.Equal(1, harness.Queue.Get(job.Id)!.Attempts);
+    }
+
+    [Fact]
+    public async Task Half_written_rows_are_completed_even_after_a_failed_run_in_between()
+    {
+        using var harness = Harness(new ScriptedLlm(Reply(Answer(string.Join(",", Enumerable.Repeat(Item(), 3))))));
+        var job = harness.Enqueue();
+        harness.Queue.DequeueNext();
+        harness.Queue.MarkExportStarted(job.Id, 3);
+        var written = await harness.Csv.WriteAsync(harness.Rules.Current.FindById("eloreendeles")!, job, Validate(Answer(string.Join(",", Enumerable.Repeat(Item(), 3)))).Rows, harness.Clock.GetUtcNow(), null, default);
+        var lines = File.ReadAllLines(written!.FilePath);
+        File.WriteAllText(written.FilePath, string.Join("\r\n", lines[0], lines[1], lines[2][..60]));
+        harness.Queue.Complete(job.Id, new JobCompletion(JobStatus.Failed, "AI-hiba", null, null, null, null, null, null));
+        harness.Queue.Requeue(job.Id);
+
+        var (_, done) = await harness.ProcessNextAsync();
+
+        Assert.Equal(4, File.ReadAllLines(done.OutputFile!).Length);
+    }
 }

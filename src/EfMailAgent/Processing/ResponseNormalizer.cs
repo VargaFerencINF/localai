@@ -103,7 +103,7 @@ public static partial class ResponseNormalizer
                     if (ParseDate(dateText) is { } date)
                     {
                         row[column.Name] = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-                        if (!Regex.IsMatch(Strip(dateText, date), @"\p{L}{3,}"))
+                        if (!Regex.IsMatch(Strip(dateText, date), @"\p{L}{3,}") && Regex.Matches(ClockTime().Replace(dateText, " "), @"\d+").Count <= 3)
                             return null;
                         AppendNote(row, $"{column.Name}: „{dateText.Trim()}”"); // "előtt", "12 óráig" and similar wording
                         return $"A(z) '{column.Name}' mellett más is állt a levélben: „{dateText.Trim()}”.";
@@ -140,6 +140,9 @@ public static partial class ResponseNormalizer
         }
         return null;
     }
+
+    [GeneratedRegex(@"[T ]\d{1,2}:\d{2}(?::\d{2})?(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?")]
+    private static partial Regex ClockTime();
 
     private static string Drop(RuleColumn column, JsonObject row, string original)
     {

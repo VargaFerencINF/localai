@@ -211,6 +211,8 @@ public sealed partial class CloudApiClient(string provider, CloudApiSettings set
         }
         catch (Exception ex) when (ex is HttpRequestException or SocketException or IOException)
         {
+            if (LlmTransportException.IsConnectionLost(ex))
+                throw new LlmTransportException(LlmErrorKind.ConnectionLost, $"A kapcsolat megszakadt, mielőtt a(z) {Name} válasza megérkezett.");
             throw new LlmTransportException(LlmErrorKind.Unreachable, $"A(z) {Name} nem érhető el. Ellenőrizd a címet, a gép internetkapcsolatát és a tűzfalat.");
         }
     }

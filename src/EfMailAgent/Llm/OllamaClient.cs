@@ -29,6 +29,8 @@ public sealed class OllamaClient(HttpClient httpClient, string baseUrl) : HttpLl
         };
 
         var (body, duration) = await PostJsonAsync($"{BaseUrl}/api/chat", payload, request.Timeout, cancellationToken);
+        if (body["done_reason"]?.ToString() == "length")
+            throw new LlmTransportException(LlmErrorKind.TooLong, "A válasz nem fért bele a modell kontextusába. Emeld meg a „Kontextus (num_ctx)” értékét a Beállításokban, majd futtasd újra a levelet.");
         var content = RequireString(body["message"]?["content"], "message.content");
         var evalCount = (int?)body["eval_count"]?.GetValue<long>();
         var evalNs = body["eval_duration"]?.GetValue<long>();

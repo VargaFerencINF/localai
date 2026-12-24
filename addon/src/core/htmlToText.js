@@ -1,15 +1,20 @@
 // Fallback HTML to plain text conversion, used only when messengerUtilities.convertToPlainText is not available
 // (Thunderbird before 140). Mirrors the exe's Email/HtmlToText.cs closely enough for extraction purposes.
 
-const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+const ENTITIES = {
+  amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ',
+  aacute: 'á', Aacute: 'Á', eacute: 'é', Eacute: 'É', iacute: 'í', Iacute: 'Í', oacute: 'ó', Oacute: 'Ó', uacute: 'ú', Uacute: 'Ú', ouml: 'ö', Ouml: 'Ö', uuml: 'ü', Uuml: 'Ü', auml: 'ä', Auml: 'Ä', acirc: 'â', Acirc: 'Â', ecirc: 'ê', Ecirc: 'Ê',
+  icirc: 'î', Icirc: 'Î', ocirc: 'ô', Ocirc: 'Ô', ucirc: 'û', Ucirc: 'Û', agrave: 'à', Agrave: 'À', egrave: 'è', Egrave: 'È', ccedil: 'ç', Ccedil: 'Ç', szlig: 'ß', otilde: 'õ', Otilde: 'Õ', odblac: 'ő', Odblac: 'Ő', udblac: 'ű', Udblac: 'Ű',
+  ndash: '–', mdash: '—', hellip: '…', bdquo: '„', ldquo: '“', rdquo: '”', lsquo: '‘', rsquo: '’', laquo: '«', raquo: '»', euro: '€', deg: '°', times: '×', middot: '·', bull: '•', frac12: '½', frac14: '¼', sup2: '²', Oslash: 'Ø', oslash: 'ø', plusmn: '±', shy: '', zwnj: '', copy: '©', reg: '®',
+};
 
 function decodeEntities(text) {
-  return text.replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/gi, (all, code) => {
+  return text.replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+[0-9]*);/gi, (all, code) => {
     if (code[0] === '#') {
       const value = code[1] === 'x' || code[1] === 'X' ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10);
       return Number.isFinite(value) ? String.fromCodePoint(value) : all;
     }
-    return ENTITIES[code.toLowerCase()] ?? all;
+    return ENTITIES[code] ?? ENTITIES[code.toLowerCase()] ?? all;
   });
 }
 

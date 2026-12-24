@@ -38,9 +38,14 @@ public sealed partial class OrderMatcher(MasterDataStore store)
         if (rows.Count == 0 || !items.Exists && !partners.Exists)
             return rows;
 
-        var partner = partners.Exists ? FindPartner(partners, Text(rows[0], "partner_nev"), Text(rows[0], "levelbeli_partnerkod"), originalSender ?? sender) : null;
+        var partner = partners.Exists ? FindPartner(partners, Text(rows[0], "partner_nev"), Text(rows[0], "levelbeli_partnerkod"), 
+            // A known partner who writes to us directly is the customer, whoever is quoted below.
+            IsKnown(partners, sender) ? sender : originalSender ?? sender) : null;
         return [.. rows.Select(row => Apply(row, partner, items))];
     }
+
+    private static bool IsKnown(MasterList<MasterPartner> partners, string? sender) =>
+        sender is not null && Email().Matches(sender).LastOrDefault()?.Value is { } address && partners.Rows.Any(p => string.Equals(p.Email, address, StringComparison.OrdinalIgnoreCase));
 
     private static ExtractedRow Apply(ExtractedRow row, ItemMatch? partner, MasterList<MasterItem> items)
     {
@@ -115,12 +120,14 @@ public sealed partial class OrderMatcher(MasterDataStore store)
                 ? new ItemMatch(partners.Rows[known].Code, [], null)
                 : new ItemMatch(null, [Show(known), .. hits.Take(1).Select(h => Show(h.Index))], PartnerContradicts);
         }
-        // "Nagy Kft." is not "Nagyhalas Nagyker Zrt.": without the partner's own address the whole name is needed.
-        if (hits.Count == 1 && hits[0] is { Whole: true, Score: >= AcceptScore } && SameLegalForm(name!, partners.Rows[hits[0].Index].Name))
+        // "Balin Kft." is not "Bálint Kft.": without the partner's own address the name has to be the same, letter by letter.
+        var key = name is null ? "" : MasterText.PartnerKey(name);
+        var same = key.Length == 0 ? [] : partners.Rows.Select((p, i) => (p, i)).Where(p => MasterText.PartnerKey(p.p.Name) == key && SameLegalForm(name!, p.p.Name)).Select(p => p.i).ToList();
+        if (same.Count == 1)
         {
-            return byEmail.Count > 0 && !byEmail.Contains(hits[0].Index)
-                ? new ItemMatch(null, [Show(hits[0].Index), Show(byEmail[0])], PartnerContradicts)
-                : new ItemMatch(partners.Rows[hits[0].Index].Code, [], null);
+            return byEmail.Count > 0 && !byEmail.Contains(same[0])
+                ? new ItemMatch(null, [Show(same[0]), Show(byEmail[0])], PartnerContradicts)
+                : new ItemMatch(partners.Rows[same[0]].Code, [], null);
         }
         if (byEmail.Count == 1 && (hits.Count == 0 && name is null || hits.Any(h => h.Index == byEmail[0])))
             return new ItemMatch(partners.Rows[byEmail[0]].Code, [], null);
@@ -151,8 +158,9 @@ public sealed partial class OrderMatcher(MasterDataStore store)
             {
                 var part = string.Join(' ', words, start, length);
                 // "KM-025 150 tekercs" is 150 rolls, not the item KM-025-150.
+                // The same number once more ("HF 12, 12 csomag") is the quantity, so the first one belongs to the code.
                 if (length > 1 && double.TryParse(words[start + length - 1], out var last)
-                    && (last == quantity || start + length < words.Length && CanonicalUnit(words[start + length]) is not null))
+                    && (last == quantity && words.Count(w => w == words[start + length - 1]) == 1 || start + length < words.Length && CanonicalUnit(words[start + length]) is not null))
                     continue;
                 if (MasterText.Code(part) is { Length: >= 4 } code && code.Any(char.IsDigit) && char.IsLetter(code[0]) && items.IndexOfCode(part) is not null)
                     return part;
@@ -177,20 +185,26 @@ public sealed partial class OrderMatcher(MasterDataStore store)
 
     private static readonly Dictionary<string, string[]> UnitNames = new()
     {
-        ["db"] = ["db", "darab", "szal", "dbot"], ["csomag"] = ["csomag", "csom", "cs", "csg", "zacsko", "tasak"], ["doboz"] = ["doboz", "dob"], ["tekercs"] = ["tekercs", "tek"],
+        ["db"] = ["db", "darab", "szal", "rud"], ["csomag"] = ["csomag", "csom", "cs", "csg", "zacsko", "tasak"], ["doboz"] = ["doboz", "dob"], ["tekercs"] = ["tekercs", "tek"],
         ["karton"] = ["karton", "krt", "kart"], ["kg"] = ["kg", "kilo", "kilogramm"], ["par"] = ["par"], ["keszlet"] = ["keszlet", "szett", "klt"], ["zsak"] = ["zsak"], ["raklap"] = ["raklap"],
     };
 
     /// <summary>The common name of a unit; endings are ignored ("tekercset"). Null: not a known unit.</summary>
     private static string? CanonicalUnit(string text)
     {
-        var word = MasterText.Fold(text).Trim().TrimEnd('.');
-        return UnitNames.FirstOrDefault(u => u.Value.Contains(word) || u.Key.Length >= 4 && word.StartsWith(u.Key, StringComparison.Ordinal) || u.Key == "db" && word.StartsWith("darab", StringComparison.Ordinal)).Key;
+        var word = Regex.Replace(MasterText.Fold(text).Trim().TrimEnd('.'), @"-\p{L}{1,3}$", ""); // "db-ot"
+        return UnitNames.FirstOrDefault(u => u.Value.Contains(word) || u.Key.Length >= 4 && word.StartsWith(u.Key, StringComparison.Ordinal) || u.Key == "db" && Regex.IsMatch(word, "^(?:darab|szal(?:at)?$|rud(?:at)?$)")).Key;
     }
 
     /// <summary>Unknown units are compared as written, so a new word is asked about instead of being let through.</summary>
-    private static bool OtherUnit(string ordered, string own) =>
-        (CanonicalUnit(ordered) ?? MasterText.Fold(ordered).Trim()) != (CanonicalUnit(own) ?? MasterText.Fold(own).Trim());
+    private static bool OtherUnit(string ordered, string own)
+    {
+        var (a, b) = (CanonicalUnit(ordered) ?? MasterText.Fold(ordered).Trim(), CanonicalUnit(own) ?? MasterText.Fold(own).Trim());
+        return a != b && !(a == "db" && b == "tekercs"); // one piece of line is one roll; a piece of a pack or box is not
+    }
+
+    /// <summary>Half a piece of these is not sold: a fraction is a misread number.</summary>
+    internal static bool IsWholeUnit(string? unit) => unit is not null && CanonicalUnit(unit) is ("db" or "csomag" or "doboz" or "tekercs" or "karton" or "par" or "keszlet");
 
     private static double? Quantity(ExtractedRow row) => row.Values["mennyiseg"] is JsonValue value && value.TryGetValue<double>(out var number) ? number : null;
 

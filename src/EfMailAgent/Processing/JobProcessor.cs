@@ -135,7 +135,7 @@ public sealed class JobProcessor(
         if (!final.IsValid)
         {
             var error = "A modell válasza a javító hívás után sem felel meg a sémának: " + string.Join("; ", final.Errors.Take(10));
-            return Fail(job, error, extraction.RawResponse, extraction.RepairResponse, stopwatch);
+            return Fail(job, error, extraction.RawResponse, extraction.RepairResponse, stopwatch, extraction.Usage);
         }
 
         var rows = final.Rows;
@@ -147,7 +147,7 @@ public sealed class JobProcessor(
         try
         {
             exportedFile = job.ExportedAt is not null ? job.OutputFile
-                : job.ExportStartedAt is not null ? await csv.FindExportedAsync(job.Id, job.RowCount, job.ExportStartedAt.Value, cancellationToken) : null;
+                : job.ExportStartedAt is not null ? await csv.FindExportedAsync(job.Id, job.ExportRows, job.ExportStartedAt.Value, cancellationToken) : null;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -250,6 +250,12 @@ public sealed class JobProcessor(
                 return outcome;
             var rows = rule.Output.Kind == OutputKind.Order ? Matcher.Apply(outcome.Rows, input.Sender, prompt.OriginalSender) : outcome.Rows;
             // The items after the cut are missing, and nobody can tell which: every row of the letter has to be looked at.
+            if (input.ReceivedAt is { } received)
+            {
+                var arrived = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(received, timeZone).DateTime);
+                rows = [.. rows.Select(row => row.Values["kert_szallitasi_datum"] is JsonValue date && DateOnly.TryParseExact(date.ToString(), "yyyy-MM-dd", out var due) && due < arrived
+                    ? row.WithReason("A kért szállítási dátum korábbi, mint a levél érkezése.") : row)];
+            }
             return outcome with { Rows = prompt.BodyTruncated ? [.. rows.Select(row => row.WithReason(CutOff(prompt)))] : rows };
         }
     }
@@ -307,8 +313,8 @@ public sealed class JobProcessor(
         catch (LlmTransportException ex)
         {
             ex.Provider = client.Provider;
-            // Whether a call that timed out is billed is up to the provider; for the monthly limit it counts as if it were.
-            if (ex.Kind == LlmErrorKind.Timeout && ex.Billed is null && settings.Settings.Llm.PaidApi(client.Provider)?.PriceOf(request.Model) is { } price)
+            // Whether a call that timed out or was cut off is billed is up to the provider; for the monthly limit it counts as if it were.
+            if (ex.Kind is (LlmErrorKind.Timeout or LlmErrorKind.ConnectionLost) && ex.Billed is null && settings.Settings.Llm.PaidApi(client.Provider)?.PriceOf(request.Model) is { } price)
             {
                 var input = (int)(request.Messages.Sum(m => m.Content.Length) / 2.5);
                 ex.Billed = new LlmResponse("", stopwatch.Elapsed, request.Model, input, AssumedTimeoutOutputTokens, CostUsd: price.Cost(input, 0, 0, AssumedTimeoutOutputTokens));
@@ -417,9 +423,9 @@ public sealed class JobProcessor(
         return new ProcessResult(AttemptResult.Completed, JobStatus.Failed, error, ex);
     }
 
-    private ProcessResult Fail(Job job, string error, string? raw, string? repair, Stopwatch stopwatch)
+    private ProcessResult Fail(Job job, string error, string? raw, string? repair, Stopwatch stopwatch, LlmUsage? usage = null)
     {
-        queue.Complete(job.Id, new JobCompletion(JobStatus.Failed, error, raw, repair, null, null, null, stopwatch.ElapsedMilliseconds));
+        queue.Complete(job.Id, new JobCompletion(JobStatus.Failed, error, raw, repair, null, null, null, stopwatch.ElapsedMilliseconds, usage, usage?.Provider));
         _logger.LogError("Feldolgozás sikertelen: {JobId}, szabály {RuleId}: {Error}", job.Id, job.RuleId, error);
         return new ProcessResult(AttemptResult.Completed, JobStatus.Failed, error);
     }

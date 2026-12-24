@@ -248,7 +248,7 @@ ul.plain li { margin: 6px 0; }
 body:has(dialog[open]) { overflow: hidden; }
 .drawer-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; padding: 28px 36px 8px; }
 .drawer-header h2 { margin: 0; font-size: 1.7rem; font-weight: 750; letter-spacing: -0.02em; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
-.drawer-body { padding: 8px 36px 48px; overflow: auto; }
+.drawer-body { flex: 1; padding: 8px 36px 48px; overflow: auto; }
 @media (max-width: 700px) { .drawer-header { padding: 18px 18px 6px; } .drawer-header h2 { font-size: 1.3rem; } .drawer-body { padding: 6px 18px 40px; } }
 
 /* ---- sign-in and stopped page: sky above, water below ---- */

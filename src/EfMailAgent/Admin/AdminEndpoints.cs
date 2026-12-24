@@ -301,7 +301,7 @@ public static partial class AdminEndpoints
                 return Results.NotFound(new ErrorResponse("A feladat nem található."));
             return queue.Requeue(id, writeAgain == true)
                 ? Results.Ok(new { id, status = JobStatus.Queued })
-                : Results.Conflict(new ErrorResponse($"Csak hibás vagy ellenőrzendő feladat futtatható újra (most: {job.Status})."));
+                : Results.Conflict(new ErrorResponse($"Csak hibás vagy ellenőrzendő feladat futtatható újra. Ez a levél most: {(job.Status switch { JobStatus.Queued => "sorban", JobStatus.Processing => "feldolgozás alatt", JobStatus.Done => "kész", _ => job.Status })}."));
         });
 
         // ---- rules ----

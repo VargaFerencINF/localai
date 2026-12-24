@@ -547,7 +547,7 @@ output values, validated, keeps `.bak`), `open-admin`.
   data folder by the exe only when its rules folder is empty) and `samples\emails` (for the Tesztkonzol).
 - Wizard pages: LLM server type, URL and model; CSV output folder; service account (empty = LocalSystem, with a note
   about network shares). Every value can also be passed for unattended installs: `/LLMPROVIDER= /LLMURL= /LLMMODEL=
-  /OUTPUT= /ACCOUNT=` (no password parameter: an account install with password is interactive).
+  /OUTPUT=` (a service account can only be given interactively).
 - After copying: `configure` (first install with the wizard values; upgrade without values, so nothing changes),
   `install-service` (creates or reconfigures and starts it), `install-addon` (a missing Thunderbird is reported on
   the final page, not a failure). The final page shows the admin URL, how to get the token, the Thunderbird restart
@@ -950,3 +950,23 @@ instead of risking doubles. `POST /admin/api/jobs/{id}/retry?writeAgain=true` wr
 
 ### D-1224 Request size limits
 `/api` 2 MB, `/admin` 4 MB, item and partner lists 32 MB, enforced also without a Content-Length header.
+
+### D-1225 Partner names are never matched by similarity alone (changes D-1221)
+Names differ by one letter, so from an unknown address only the same name counts (`MasterText.PartnerKey`: case, accents,
+spaces, hyphens, "és" and the legal form ignored). Similar names are candidates; with the partner's own address they are enough.
+
+### D-1226 A code is refused only if another item fits the whole text (changes D-1221)
+A word the item lacks contradicts the code only when another item has that word and everything else the item shares with the
+text. "feeder orsó 4000" keeps its code because no feeder reel is sold. Compounds are joined or split when the list knows them
+that way; an unknown first half ("harcsahorog") makes it a different item. One "db" of an item sold by the roll is one roll.
+
+### D-1227 Add-on: letters are recognized by Message-ID
+Thunderbird's message number changes at a restart or a move, so it is only a hint. The text is chosen by MIME structure (one of
+the alternatives, all consecutive parts); the word comparison stays as a fallback. Failed and doubtful letters are watched for 14
+days, so that the tag follows a re-run.
+
+### D-1228 `subject_regex` must run in both engines
+The rule loader refuses constructs JavaScript lacks (`(?i)`, `(?>`, `\\A`, `\\z` ...), because the add-on would never submit the letter.
+
+### D-1229 Broken connection is not an outage
+If a paid provider's connection breaks after the request went out, it counts as an attempt with an estimated cost, like a timeout.

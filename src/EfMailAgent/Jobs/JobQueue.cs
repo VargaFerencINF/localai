@@ -209,7 +209,7 @@ public sealed class JobQueue(JobDatabase database, TimeProvider? timeProvider = 
     /// <summary>Called right before the CSV write, so that an interrupted write can be recognized after a restart.</summary>
     /// <summary>The number of rows is kept too, so that a half written block can be told from a complete one.</summary>
     public void MarkExportStarted(string id, int rowCount) =>
-        Execute("UPDATE jobs SET export_started_at = $now, row_count = $rows WHERE id = $id", ("$id", id), ("$rows", rowCount));
+        Execute("UPDATE jobs SET export_started_at = $now, export_rows = $rows WHERE id = $id", ("$id", id), ("$rows", rowCount));
 
     public void MarkExported(string id, string filePath) =>
         Execute("UPDATE jobs SET exported_at = $now, output_file = $file WHERE id = $id", ("$id", id), ("$file", filePath));
@@ -341,6 +341,7 @@ public sealed class JobQueue(JobDatabase database, TimeProvider? timeProvider = 
             Provider = S("provider"),
             CostUsd = D("cost_usd"),
             ExportStartedAt = ParseDate(S("export_started_at")),
+            ExportRows = (int?)L("export_rows"),
             ExportedAt = ParseDate(S("exported_at")),
         };
     }

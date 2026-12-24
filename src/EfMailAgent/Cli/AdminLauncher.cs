@@ -90,7 +90,7 @@ public static class AdminLauncher
         try
         {
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
-            using var request = new HttpRequestMessage(HttpMethod.Get, $"http://127.0.0.1:{settings.Settings.Server.Port}/api/health");
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"http://127.0.0.1:{settings.Settings.Server.Port}/api/matchers"); // unlike the health check it does not wait for the AI
             request.Headers.Add("X-EfMailAgent-Token", settings.Settings.Server.Token);
             using var response = await http.SendAsync(request, cancellationToken);
             return response.IsSuccessStatusCode;

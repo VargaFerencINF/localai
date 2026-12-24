@@ -48,6 +48,7 @@ public sealed class NameIndex
 
     public IReadOnlyList<NameHit> Find(NameParts query, int limit = 10)
     {
+        query = query with { Words = Respell(query.Words) };
         var words = query.Words.Distinct().ToArray();
         if (words.Length == 0)
             return [];
@@ -85,6 +86,43 @@ public sealed class NameIndex
     }
 
     /// <summary>
+    /// Compounds are written together or apart as people like: "gyors kapocs" becomes "gyorskapocs" and "feederhorog" becomes
+    /// "feeder horog" when the list knows it that way. "horgász" says nothing about an item.
+    /// </summary>
+    private IReadOnlyList<string> Respell(IReadOnlyList<string> words)
+    {
+        bool Known(string word) => _vocabulary.Contains(word, StringComparer.Ordinal);
+        var result = new List<string>();
+        for (var i = 0; i < words.Count; i++)
+        {
+            var word = words[i];
+            if (i + 1 < words.Count && Known(word + words[i + 1]))
+            {
+                result.Add(word + words[++i]);
+                continue;
+            }
+            if (Known(word))
+            {
+                result.Add(word);
+                continue;
+            }
+            if (word == Generic)
+                continue;
+            var cut = Enumerable.Range(3, Math.Max(0, word.Length - 5))
+                .FirstOrDefault(at => Known(word[at..]) && (word[..at] == Generic || Known(word[..at])));
+            if (cut == 0)
+                result.Add(word);
+            else if (word[..cut] == Generic)
+                result.Add(word[cut..]);
+            else
+                result.AddRange([word[..cut], word[cut..]]);
+        }
+        return result.Count > 0 ? result : words;
+    }
+
+    private const string Generic = "horgasz";
+
+    /// <summary>
     /// How much a word is like each known word. A word that is known itself is not taken for the typo of another one
     /// ("sárga" is never "sárgi"), so different known words stay hints at most, apart from endings and compounds.
     /// </summary>
@@ -100,8 +138,9 @@ public sealed class NameIndex
     }
 
     /// <summary>
-    /// True when the text describes something else than the entry (used to check a code): another measure, a word that the
-    /// entry lacks but other entries have (colour, flavour, kind), or another entry that fits the text better.
+    /// True when the text describes something else than the entry (used to check a code): another measure, nothing in common,
+    /// or a word (colour, flavour, kind) that the entry lacks while another entry has it together with all the rest. A word
+    /// that fits no such entry is only a loose description: "feeder orsó" for a reel, when no feeder reel is sold.
     /// </summary>
     public bool Contradicts(int index, NameParts query)
     {
@@ -109,18 +148,28 @@ public sealed class NameIndex
             return true;
         if (query.Words.Count == 0)
             return false;
+        query = query with { Words = Respell(query.Words) };
         var similarities = query.Words.Distinct().Select(Similarities).ToList();
-        if (similarities.Any(s => s.Any(v => v >= MasterText.SameWord) && !_wordIds[index].Any(id => s[id] >= MasterText.SameWord)))
+        bool Has(int entry, double[] word, double least = MasterText.SameWord) => _wordIds[entry].Any(id => word[id] >= least);
+
+        if (!similarities.Any(word => Has(index, word, Hint)))
             return true;
-        if (!similarities.Any(s => _wordIds[index].Any(id => s[id] >= MasterText.SameWord)))
-            return true;
+        var matched = similarities.Where(word => Has(index, word)).ToList();
+        foreach (var missing in similarities.Where(word => !Has(index, word)))
+        {
+            if (Enumerable.Range(0, _entries.Length).Any(e => e != index && Has(e, missing) && matched.All(word => Has(e, word)) && MeasuresFit(query, _entries[e])))
+                return true;
+        }
         var hits = Find(query, _entries.Length);
         var own = hits.FirstOrDefault(h => h.Index == index);
-        return hits.Count > 0 && hits[0].Complete && hits[0].Score > (own?.Score ?? 0) + 0.0001;
+        return own is not { Complete: true } && hits.Count > 0 && hits[0].Complete && hits[0].Score > (own?.Score ?? 0) + 0.0001;
     }
+
+    /// <summary>Alike enough for a list of candidates: the first half of a compound, a different known word.</summary>
+    private const double Hint = 0.6;
 
     private static bool MeasuresFit(NameParts query, NameParts entry) =>
         // A pack count in the text may be the ordered quantity, so it only matters when the name has one too.
-        query.Measures.All(m => m.Unit == Measure.Pack && entry.Measures.All(e => e.Unit != Measure.Pack) || entry.Measures.Any(m.Fits))
+        query.Measures.All(m => m.IsCount && entry.Measures.All(e => e.Unit != m.Unit) || entry.Measures.Any(m.Fits))
         && query.Sizes.All(entry.Sizes.Contains);
 }

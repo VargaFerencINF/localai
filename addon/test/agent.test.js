@@ -205,7 +205,7 @@ test('mail arriving before matchers were ever loaded is processed once they arri
   await agent.onStartup();
   const id = fake.addMessage({ folderId: INBOX, subject: 'Előrendelés korán' });
   await fake.fireNewMail(INBOX, [id]);
-  assert.deepEqual(fake.local.pendingMatch, [id]);
+  assert.deepEqual(fake.local.pendingMatch.map((p) => p.id), [id]);
 
   exe.state.down = false;
   await fake.fireAlarm(ALARM_MATCHERS);
@@ -295,3 +295,57 @@ test('a message that cannot be tagged is not submitted again', async () => {
   assert.deepEqual(fake.local.outbox ?? [], []);
   assert.equal(Object.keys(fake.local.openJobs).length, 1);
 });
+
+test('after a restart the tag goes to the right letter although the message numbers changed', async () => {
+  const { fake, agent, exe } = await setup();
+  await agent.onStartup();
+  const order = fake.addMessage({ folderId: INBOX, subject: 'Előrendelés A' });
+  const other = fake.addMessage({ folderId: INBOX, subject: 'Számla B' });
+  await fake.fireNewMail(INBOX, [order]);
+  fake.restart([other, order]); // now 1 is the invoice, 2 the order
+  exe.advance('done');
+  await fake.fireAlarm(ALARM_POLL);
+  assert.deepEqual(fake.tagNamesOf(1), []);
+  assert.deepEqual(fake.tagNamesOf(2), ['AI: kész']);
+});
+
+test('the tag follows a letter that was run again in the program', async () => {
+  const { fake, agent, exe } = await setup();
+  await agent.onStartup();
+  const id = fake.addMessage({ folderId: INBOX, subject: 'Előrendelés' });
+  await fake.fireNewMail(INBOX, [id]);
+  exe.advance('failed');
+  await fake.fireAlarm(ALARM_POLL);
+  assert.deepEqual(fake.tagNamesOf(id), ['AI: hiba']);
+  exe.state.jobs.get('job-1').status = 'done';
+  await fake.fireAlarm(ALARM_MATCHERS);
+  assert.deepEqual(fake.tagNamesOf(id), ['AI: kész']);
+  assert.deepEqual(fake.local.reviewJobs, {});
+});
+
+test('manual submission goes on after an unreadable letter', async () => {
+  const { fake, agent, exe } = await setup();
+  await agent.onStartup();
+  const ids = [1, 2, 3].map((n) => fake.addMessage({ folderId: INBOX, subject: `Levél ${n}` }));
+  const read = fake.messenger.messages.getFull;
+  fake.messenger.messages.getFull = async (id) => { if (id === ids[0]) throw new Error('nem olvasható'); return read(id); };
+  await fake.clickMenu(`${MENU_RULE_PREFIX}eloreendeles`, ids);
+  assert.equal(exe.submissions().length, 2);
+  assert.deepEqual(fake.tagNamesOf(ids[0]), ['AI: hiba']);
+});
+
+const html = (body) => ({ contentType: 'text/html', body });
+const plain = (body) => ({ contentType: 'text/plain', body });
+const multi = (kind, ...parts) => ({ contentType: `multipart/${kind}`, parts });
+for (const [name, tree, expected] of [
+  ['a banner that only the HTML version has does not double the order', multi('alternative', plain('10 db feeder bot'), html('<p>KÜLSŐ LEVÉL</p><p>10 db feeder bot</p>')), '10 db feeder bot'],
+  ['a second part is kept although all of its words are known', multi('mixed', plain('10 db feeder bot, 20 db horog'), html('<p>20 db feeder bot</p>')), '10 db feeder bot, 20 db horog\n\n20 db feeder bot'],
+  ['a "cannot show" plain version gives way to the HTML', multi('alternative', plain('Nyisd meg HTML-ként.'), multi('related', html(`<p>${'10 db feeder bot '.repeat(10).trim()}</p>`))), '10 db feeder bot '.repeat(10).trim()],
+]) {
+  test(name, async () => {
+    const { fake, agent, exe } = await setup();
+    await agent.onStartup();
+    await fake.fireNewMail(INBOX, [fake.addMessage({ folderId: INBOX, subject: 'Előrendelés', tree })]);
+    assert.equal(exe.submissions()[0].body.bodyText, expected);
+  });
+}

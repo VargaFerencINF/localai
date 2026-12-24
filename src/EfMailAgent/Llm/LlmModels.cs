@@ -71,6 +71,9 @@ public enum LlmErrorKind
     /// <summary>No answer within the configured timeout. Counts as an attempt.</summary>
     Timeout,
 
+    /// <summary>The connection broke while waiting for the answer. The provider may have done (and billed) the work: counts as an attempt.</summary>
+    ConnectionLost,
+
     /// <summary>HTTP 5xx. Counts as an attempt.</summary>
     ServerError,
 
@@ -121,6 +124,19 @@ public sealed class LlmTransportException(LlmErrorKind kind, string message, Exc
 
     /// <summary>True when no job can succeed until the reason is gone: the whole queue pauses and no attempt is lost.</summary>
     public bool BlocksProvider => Kind is LlmErrorKind.UsageLimit or LlmErrorKind.AuthRequired or LlmErrorKind.Billing or LlmErrorKind.BudgetReached;
+
+    /// <summary>Broken after the request went out, as opposed to a server that could not be reached at all.</summary>
+    public static bool IsConnectionLost(Exception? ex)
+    {
+        for (; ex is not null; ex = ex.InnerException)
+        {
+            if (ex is HttpRequestException { HttpRequestError: HttpRequestError.ConnectionError or HttpRequestError.NameResolutionError or HttpRequestError.SecureConnectionError or HttpRequestError.ProxyTunnelError })
+                return false;
+            if (ex is HttpRequestException { HttpRequestError: HttpRequestError.ResponseEnded } or HttpIOException || ex is IOException && ex.GetType() == typeof(IOException))
+                return true;
+        }
+        return false;
+    }
 
     /// <summary>True when the same letter would fail in the same way again.</summary>
     public bool IsFinal => Kind is LlmErrorKind.Refused or LlmErrorKind.TooLong;

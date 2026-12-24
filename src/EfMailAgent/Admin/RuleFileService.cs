@@ -112,9 +112,30 @@ public sealed partial class RuleFileService(RuleRepository repository, Effective
                 return Fail("Add meg a CSV fájl nevét.");
             var yamlPath = Resolve(folder, RuleLoader.RuleFileName, mustExist: true);
             var yaml = File.ReadAllText(yamlPath);
-            yaml = RuleYamlEditor.SetOutputScalar(yaml, "mode", mode);
-            yaml = RuleYamlEditor.SetOutputScalar(yaml, "file", RuleYamlEditor.QuoteAlways(file.Trim()));
+            try
+            {
+                yaml = RuleYamlEditor.SetOutputScalar(yaml, "mode", mode);
+                yaml = RuleYamlEditor.SetOutputScalar(yaml, "file", RuleYamlEditor.QuoteAlways(file.Trim()));
+            }
+            catch (FormatException)
+            {
+                return Fail("Ebben a szabályban az „output:” rész egy sorba van írva, ezért itt nem módosítható. Írd több sorba a Szabályok oldalon, mezőnként egy sorba.");
+            }
             return SaveYamlChecked(folder, yamlPath, yaml);
+        }
+    }
+
+    private const string BrokenYaml = "A rule.yaml hibás, ezért a skill fájlok listája nem módosítható. Előbb javítsd ki.";
+
+    private static IReadOnlyList<string>? TrySkills(string yaml)
+    {
+        try
+        {
+            return [.. RuleYamlEditor.GetSkills(yaml)];
+        }
+        catch (YamlDotNet.Core.YamlException)
+        {
+            return null;
         }
     }
 
@@ -131,7 +152,9 @@ public sealed partial class RuleFileService(RuleRepository repository, Effective
 
             var yamlPath = Resolve(folder, RuleLoader.RuleFileName, mustExist: true);
             var yamlText = File.ReadAllText(yamlPath);
-            var skills = RuleYamlEditor.GetSkills(yamlText).Append(relative).ToArray();
+            if (TrySkills(yamlText) is not { } current)
+                return Fail(BrokenYaml);
+            var skills = current.Append(relative).ToArray();
             var newYaml = RuleYamlEditor.SetSkills(yamlText, skills);
 
             Directory.CreateDirectory(Path.GetDirectoryName(full)!);
@@ -153,7 +176,9 @@ public sealed partial class RuleFileService(RuleRepository repository, Effective
                 return Fail("A rule.yaml és a prompt fájl nem törölhető.");
 
             var yamlText = File.ReadAllText(yamlPath);
-            var skills = RuleYamlEditor.GetSkills(yamlText)
+            if (TrySkills(yamlText) is not { } current)
+                return Fail(BrokenYaml);
+            var skills = current
                 .Where(s => !string.Equals(Path.GetFullPath(Path.Combine(Path.GetDirectoryName(yamlPath)!, s)), full, StringComparison.Ordinal))
                 .ToArray();
             var newYaml = RuleYamlEditor.SetSkills(yamlText, skills);

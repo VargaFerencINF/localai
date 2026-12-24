@@ -230,3 +230,11 @@ Valódi Thunderbirddel, valódi helyi modellel, a v1.0.0 telepítővel.
 - [ ] Csak Excel-mellékletet tartalmazó „Előrendelés” levél: „AI: ellenőrzendő” címke, a program kiírja a melléklet nevét.
 - [ ] Szöveg közben képet tartalmazó levélnél a kép utáni tételek is bekerülnek.
 - [ ] Az Excelben megnyitott CSV mellett érkező levél sorai egyszer kerülnek be, a fájl bezárása után.
+
+## 1.8.1
+
+- [ ] Levél beküldése után a Thunderbird újraindítása: a kész levél kapja meg a címkét, más levél nem.
+- [ ] Hibás levél újrafuttatása a programban: a címke legfeljebb 15 perc múlva követi az eredményt.
+- [ ] Több levél kijelölése, „Küldés AI feldolgozásra”: mind bekerül.
+- [ ] `install-service --account … --password …` futó szolgáltatásnál: utána a szolgáltatás az új fiókkal fut.
+- [ ] A telepítőben megadott külön fiókkal a szolgáltatás elindul (ha 1069-es hibát ad, hiányzik a bejelentkezési jog).

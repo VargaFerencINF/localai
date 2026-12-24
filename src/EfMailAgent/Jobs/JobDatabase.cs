@@ -88,6 +88,11 @@ public sealed class JobDatabase
             until    TEXT
         );
         """,
+        // 5: rows of a started CSV write, apart from row_count, which a failed run in between clears
+        """
+        ALTER TABLE jobs ADD COLUMN export_rows INTEGER;
+        UPDATE jobs SET export_rows = row_count WHERE export_started_at IS NOT NULL;
+        """,
     ];
 
     private readonly string _connectionString;

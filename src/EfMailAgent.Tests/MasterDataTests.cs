@@ -53,6 +53,71 @@ public class MasterDataTests
     [InlineData("zsinór 300 m", null)]
     public void Only_a_clear_match_gets_a_code(string text, string? code) => Assert.Equal(code, Find(text).Code);
 
+    [Theory]
+    [InlineData("Balázs Kft.", "Balaton Kft.")]
+    [InlineData("Szabó Kft.", "Szabados Kft.")]
+    [InlineData("Balin Kft.", "Bálint Kft.")]
+    [InlineData("Azur Kft.", "Amur Kft.")]
+    [InlineData("Nagyné Kft.", "Nagy Kft.")]
+    [InlineData("B-Hal Kft.", "A-Hal Kft.")]
+    [InlineData("Horgász Kft.", "Horgász 2000 Kft.")]
+    [InlineData("Halker Kft.", "Halker M Kft.")]
+    [InlineData("Marton Horgász Kft.", "Martin Horgász Kft.")]
+    public void Similar_partner_name_from_an_unknown_address_needs_review(string written, string known)
+    {
+        var partners = new MasterList<MasterPartner>([new("Q1", known, "q1@example.com")], p => p.Code, p => MasterText.WithoutLegalForm(p.Name), null, DateTimeOffset.UnixEpoch);
+        Assert.Null(OrderMatcher.FindPartner(partners, written, null, "X <idegen@example.com>").Code);
+        Assert.Equal("Q1", OrderMatcher.FindPartner(partners, known.ToUpperInvariant().Replace("-", " "), null, null).Code);
+    }
+
+    [Theory]
+    [InlineData("harcsahorog 4-es")]
+    [InlineData("süllőhorog 4-es")]
+    [InlineData("pelletkosár 60 g")]
+    [InlineData("gumizsinór 0,16 mm 300 m")]
+    [InlineData("multiorsó 6000")]
+    [InlineData("harcsaorsó 8000")]
+    public void Compound_with_an_unknown_first_half_is_another_item(string text) => Assert.Null(Find(text, null).Code);
+
+    [Theory]
+    [InlineData("feeder bot 3,6 m 80 g-os", "NF-360-80")]
+    [InlineData("feeder bot 3,6 m 80 g 2 részes", "NF-360-80")]
+    [InlineData("gömbólom 20 g-os", "OG-20")]
+    [InlineData("gömb ólom 20 g", "OG-20")]
+    [InlineData("etetőanyag eper 1 kg-os", "EA-EPR-1")]
+    [InlineData("epres etetőanyag 1 kg", "EA-EPR-1")]
+    [InlineData("bojlis bot 3,6 m 3 lb-s", "BB-360-30")]
+    [InlineData("horog szakáll nélkül 12-es", "HS-12")]
+    [InlineData("horgászszék karfa nélkül zöld", "SZ-N-Z")]
+    [InlineData("gyors kapocs M", "GK-M")]
+    [InlineData("fej lámpa 200 lumen", "FL-200")]
+    [InlineData("merítő fej 50 cm", "ME-50")]
+    [InlineData("teleszkópos horgászbot 4 m", "TB-400")]
+    [InlineData("hátsó fékes orsó 4000", "TO-4000")]
+    [InlineData("első fékes orsó 2500", "VO-2500")]
+    [InlineData("gumi ütköző M", "GU-M")]
+    [InlineData("feederhorog 12-es", "HF-12")]
+    public void Usual_spellings_find_the_item(string text, string code) => Assert.Equal(code, Find(text, null).Code);
+
+    [Theory]
+    [InlineData("feeder orsó 4000", "NO-4000")]
+    [InlineData("bojlis orsó 6000", "NO-6000")]
+    [InlineData("pergető zsinór 0,10 zöld", "VF-010-Z")]
+    [InlineData("bojlis horog 4-es", "HP-04")]
+    [InlineData("feeder zsinór 0,22 300 m", "KM-022-300")]
+    [InlineData("horgász lámpa", "FL-200")]
+    [InlineData("zsinór 0,22", "FE-022")]
+    [InlineData("előke 0,22", "FE-022")]
+    [InlineData("etető", "EA-EPR-1")]
+    [InlineData("feeder bot 3,6 m 80 g 2 részes", "NF-360-80")]
+    public void Loose_description_does_not_contradict_the_code(string text, string code) => Assert.Equal(code, Find(text, code).Code);
+
+    [Theory]
+    [InlineData("horog", "HF 12, 12 csomag", 12, "HF 12")]
+    [InlineData("bot", "NF 360 80, 80 db", 80, "NF 360 80")]
+    public void Number_written_twice_is_code_and_quantity(string text, string line, double quantity, string code) =>
+        Assert.Equal(Store.Items.Rows[Store.Items.IndexOfCode(code)!.Value].Code, OrderMatcher.FindItem(Store.Items, text, null, line, quantity).Code);
+
     private static MasterList<MasterItem> Items(params string[] rows) =>
         new([.. rows.Select(r => r.Split(';')).Select(r => new MasterItem(r[0], r[1], r.ElementAtOrDefault(2)))], i => i.Code, i => i.Name, null, DateTimeOffset.UnixEpoch);
 

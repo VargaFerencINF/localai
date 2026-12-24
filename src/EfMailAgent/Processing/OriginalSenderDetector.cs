@@ -27,9 +27,17 @@ public static partial class OriginalSenderDetector
     [GeneratedRegex(@"\[mailto:(?<address>[^\]]+)\]", RegexOptions.IgnoreCase)]
     private static partial Regex MailtoRegex();
 
-    public static string? Detect(string? body, string? forwarderAddress)
+    // "Re:", "Vá:", "Válasz:": an answer, not a forwarded letter.
+    [GeneratedRegex(@"^\s*(?:re|vá|válasz|aw)\s*(?:\[\d+\])?\s*:", RegexOptions.IgnoreCase)]
+    private static partial Regex ReplyRegex();
+
+    [GeneratedRegex(@"^[ \t>]*-{2,}[ \t]*(?:Továbbított|Forwarded|Weitergeleitete)", RegexOptions.IgnoreCase | RegexOptions.Multiline)]
+    private static partial Regex ForwardMarkerRegex();
+
+    /// <summary>In an answer to our own letter the quoted sender is us; the customer is the one who wrote the answer.</summary>
+    public static string? Detect(string? body, string? forwarderAddress, string? subject = null)
     {
-        if (string.IsNullOrWhiteSpace(body))
+        if (string.IsNullOrWhiteSpace(body) || ReplyRegex().IsMatch(subject ?? "") && !ForwardMarkerRegex().IsMatch(body))
             return null;
 
         var lines = body.Replace("\r\n", "\n").Split('\n');

@@ -461,3 +461,7 @@
 - All 25 code and 37 UI findings fixed (`docs/HIBAK_KOD.md`, `docs/HIBAK_FELULET.md`), 4 of the 5 code suspicions too.
 - 762 C# tests, 94 add-on tests, 71 UI checks; full disk tried on a 16 KB file system. No real AI call was made.
 - Not verified: real Windows, Thunderbird and installer behaviour beyond CI.
+
+## 1.8.1: second review with three agents (2026-12-24)
+- 43 findings fixed (`docs/HIBAK_1.8.1.md`). 823 C# tests, 101 add-on tests, 79 UI checks. No real AI call was made.
+- Not verified: installer and service changes (C-7, C-8) on a real Windows beyond CI, add-on in a real Thunderbird.

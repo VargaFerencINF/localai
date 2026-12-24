@@ -144,6 +144,8 @@ public sealed class ClaudeApiClient(ClaudeApiSettings settings, ISecretStore sec
         }
         catch (Exception ex) when (ex is AnthropicIOException or HttpRequestException)
         {
+            if (LlmTransportException.IsConnectionLost(ex))
+                throw new LlmTransportException(LlmErrorKind.ConnectionLost, "A kapcsolat megszakadt, mielőtt a Claude API válasza megérkezett.");
             throw new LlmTransportException(LlmErrorKind.Unreachable, "A Claude API nem érhető el. Ellenőrizd a gép internetkapcsolatát és a tűzfalat.");
         }
         catch (AnthropicException ex)

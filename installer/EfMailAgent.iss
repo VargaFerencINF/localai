@@ -159,7 +159,6 @@ begin
     'Ha a CSV kimenet hálózati megosztáson van, adj meg egy tartományi fiókot (pl. CEG\efmailagent), amelynek írási joga van a megosztáshoz; a LocalSystem a hálózaton a számítógépfiókként jelenik meg.');
   AccountPage.Add('Felhasználó (üres = LocalSystem):', False);
   AccountPage.Add('Jelszó:', True);
-  AccountPage.Values[0] := ExpandConstant('{param:ACCOUNT|}');
 end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;
@@ -173,12 +172,12 @@ begin
   Result := True;
   if (CurPageID = LlmPage.ID) and (Pos('://', LlmPage.Values[0]) = 0) then
   begin
-    MsgBox('Add meg a szerver teljes címét, pl. http://127.0.0.1:11434', mbError, MB_OK);
+    SuppressibleMsgBox('Add meg a szerver teljes címét, pl. http://127.0.0.1:11434', mbError, MB_OK, IDOK);
     Result := False;
   end;
   if (CurPageID = AccountPage.ID) and (Trim(AccountPage.Values[0]) <> '') and (AccountPage.Values[1] = '') then
   begin
-    MsgBox('Add meg a szolgáltatásfiók jelszavát.', mbError, MB_OK);
+    SuppressibleMsgBox('Add meg a szolgáltatásfiók jelszavát.', mbError, MB_OK, IDOK);
     Result := False;
   end;
 end;
@@ -195,6 +194,7 @@ begin
     Exec(ExpandConstant('{app}\EfMailAgent.exe'), 'stop-service', ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, ResultCode);
     { A desktop instance would keep the exe locked; its running letter goes back to the queue at the next start. }
     Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM EfMailAgent.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    Sleep(1000); { until Windows lets go of the file }
   end;
 end;
 
@@ -250,7 +250,15 @@ begin
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  ResultCode: Integer;
 begin
+  { [UninstallRun] has already removed the service; a desktop instance would keep the exe on the disk. }
+  if CurUninstallStep = usUninstall then
+  begin
+    Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM EfMailAgent.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    Sleep(1000);
+  end;
   if CurUninstallStep <> usPostUninstall then
     Exit;
   if not DirExists(DataDir()) then

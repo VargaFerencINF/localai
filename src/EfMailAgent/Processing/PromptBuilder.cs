@@ -45,7 +45,7 @@ public static partial class PromptBuilder
             BodyText = TextSanitizer.Clean(input.BodyText),
             AttachmentNames = input.AttachmentNames.Select(TextSanitizer.CleanLine).ToArray(),
         };
-        var originalSender = OriginalSenderDetector.Detect(input.BodyText, input.Sender);
+        var originalSender = OriginalSenderDetector.Detect(input.BodyText, input.Sender, input.Subject);
         var today = TimeZoneInfo.ConvertTime(now, timeZone).ToString(DateFormat, CultureInfo.InvariantCulture);
         var receivedAt = input.ReceivedAt is { } r
             ? TimeZoneInfo.ConvertTime(r, timeZone).ToString(DateTimeFormat, CultureInfo.InvariantCulture)

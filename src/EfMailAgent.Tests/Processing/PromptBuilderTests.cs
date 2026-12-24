@@ -144,4 +144,12 @@ public class PromptBuilderTests
 
     private static JsonDocument Index() =>
         JsonDocument.Parse(File.ReadAllText(Path.Combine(TestPaths.SamplesRoot, "emails", "index.json")));
+
+    [Fact]
+    public void Answer_to_our_own_letter_has_no_original_sender()
+    {
+        const string body = "Kérünk 5 db botot.\n\nFeladó: Értékesítés <info@sajat.example.com>\nElküldve: 2026. 12. 1.\nTárgy: Árlista";
+        Assert.Null(OriginalSenderDetector.Detect(body, "Vevő <vevo@example.com>", "RE: Előrendelés"));
+        Assert.NotNull(OriginalSenderDetector.Detect(body, "Kolléga <kollega@example.com>", "FW: Előrendelés"));
+    }
 }

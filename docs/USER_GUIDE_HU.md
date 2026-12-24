@@ -156,7 +156,7 @@ szerepelnie kell egy kulcsszónak. Az előrendelés szabály kulcsszavai alapbó
 Szabályok a tárgy vizsgálatára:
 
 - A kis- és nagybetű nem számít, az ékezet sem (`ELŐRENDELÉS`, `Elorendeles` egyaránt jó).
-- A „Fwd:”, „Re:”, „Tov:”, „VS:”, „[EXT]” és hasonló előtagok nem zavarnak.
+- A „Fwd:”, „Re:”, „Tov:”, „[EXT]” és hasonló előtagok nem zavarnak.
 - A kulcsszó a tárgy bármely részén lehet: „Fwd: Horgász Centrum előrendelés tavaszra” is illeszkedik.
 
 **Kézi beküldés**: ha egy levél tárgyában nincs kulcsszó, a Thunderbird levéllistájában jobb gomb >
@@ -263,7 +263,7 @@ Tippek:
   rendszerpromptban (`rules\_base\system.md`) már benne van.
 - Példát adni hatásos: „Ha azt írja, »a szokásos áron«, az egysegar legyen null, és ezt írd a megjegyzésbe.”
 - Gyűjts 5-10 valódi, jellemző levelet, és mindegyiken próbáld ki a változtatást.
-- A szerveren a parancssori `EfMailAgent.exe test-rule <szabaly> <levelfajl>` ugyanezt teszi.
+- A szerveren a parancssori `EfMailAgent.exe test-rule <szabaly> --file <levelfajl>` ugyanezt teszi.
 
 ## 6. Cikktörzs, partnertörzs és skillek
 
@@ -366,7 +366,7 @@ egyszer. Ha kitörölted őket a fájlból, és újra kellenek, nyisd meg a leve
 
 Az **Áttekintés** oldalon az **Ellenőrzendők megnyitása** gomb kilistázza az ellenőrzendő feladatokat. Egy feladatra
 kattintva látod a sorokat és az okot, a **Újrafuttatás** gombbal újra feldolgozható (pl. a prompt javítása után).
-Újrafuttatáskor az új sorok ismét a CSV végére kerülnek; a régieket kézzel kell törölni.
+A Thunderbird címkéje legfeljebb 15 perc múlva követi az új eredményt.
 
 Naponta egyszer (éjfél után) a napló egy összesítő sort ír: „Napi összesítő (2026-11-26): feldolgozva 42 (kész 30,
 ellenőrzendő 11, hiba 1), átlagos feldolgozási idő 38,2 mp, jelenleg a sorban 0”.

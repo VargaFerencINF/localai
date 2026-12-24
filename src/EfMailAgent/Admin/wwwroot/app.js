@@ -66,27 +66,32 @@ function connection(ok) {
   offlineTimer = setInterval(() => api('GET', '/session').catch(() => {}), 5000);
 }
 
-async function api(method, path, body, signal) {
-  const binary = body instanceof Blob;
-  const response = await fetch(`/admin/api${path}`, {
-    method,
-    credentials: 'same-origin',
-    headers: { 'X-EfMailAgent-Admin': '1', ...(body !== undefined ? { 'Content-Type': binary ? 'application/zip' : 'application/json' } : {}) },
-    body: body === undefined ? undefined : binary ? body : JSON.stringify(body),
-    signal,
-  }).catch((error) => {
+/** Every request goes through here: an unreachable program and an expired login look the same everywhere. */
+async function send(path, options = {}) {
+  const response = await fetch(`/admin/api${path}`, { credentials: 'same-origin', ...options }).catch((error) => {
     if (error.name === 'AbortError') throw error;
     connection(false);
     throw new ApiError(0, { error: 'A program nem érhető el. Lehet, hogy leállt.' });
   });
   connection(true);
+  if (response.status === 401 && path !== '/login') {
+    showLogin('Lejárt a belépés. Add meg újra a tokent, vagy nyisd meg újra a programot a Start menüből: ez az oldal ott folytatódik, ahol voltál.');
+    throw new ApiError(401, { error: 'A munkamenet lejárt, jelentkezz be újra.' });
+  }
+  return response;
+}
+
+async function api(method, path, body, signal) {
+  const binary = body instanceof Blob;
+  const response = await send(path, {
+    method,
+    headers: { 'X-EfMailAgent-Admin': '1', ...(body !== undefined ? { 'Content-Type': binary ? 'application/zip' : 'application/json' } : {}) },
+    body: body === undefined ? undefined : binary ? body : JSON.stringify(body),
+    signal,
+  });
   const text = await response.text();
   let json = null;
   try { json = text ? JSON.parse(text) : null; } catch { json = null; }
-  if (response.status === 401 && path !== '/login') {
-    showLogin('Lejárt a belépés. Add meg újra a tokent; a félbehagyott oldal ott folytatódik, ahol voltál.');
-    throw new ApiError(401, { error: 'A munkamenet lejárt, jelentkezz be újra.' });
-  }
   if (!response.ok) throw new ApiError(response.status, json);
   return json;
 }
@@ -197,6 +202,13 @@ function showLogin(reason = '') {
   $('login').hidden = false;
   $('login-error').textContent = reason;
   $('login-token').focus();
+  // Signing in elsewhere (start link, another tab) continues this page too.
+  const look = async () => {
+    if ($('login').hidden) { clearInterval(timer); return; }
+    const session = await api('GET', '/session').catch(() => null);
+    if (session?.authenticated && !$('login').hidden) showApp();
+  };
+  const timer = setInterval(look, 3000);
 }
 
 function forgetPage() {
@@ -209,6 +221,7 @@ function showApp() {
   $('login').hidden = true;
   $('app').hidden = false;
   if (!$('page').childElementCount) route();
+  else document.dispatchEvent(new CustomEvent('efm:login'));
 }
 
 $('login-form').addEventListener('submit', async (event) => {
@@ -525,7 +538,7 @@ $('drawer').addEventListener('close', () => {
   if (id) document.dispatchEvent(new CustomEvent('efm:drawer-closed', { detail: { id } }));
 });
 $('drawer-close').addEventListener('click', closeDrawer);
-$('drawer').addEventListener('click', (e) => { if (e.target === $('drawer')) closeDrawer(); }); // the backdrop
+$('drawer').addEventListener('click', (e) => { if (e.target === $('drawer') && e.clientX < $('drawer').getBoundingClientRect().left) closeDrawer(); }); // the backdrop
 
 async function openJob(id) {
   const body = $('drawer-body');
@@ -567,11 +580,16 @@ function drawJob(body, job) {
   $('drawer-title').textContent = job.subject || '(nincs tárgy)';
   body.textContent = '';
   const again = async (query, message) => {
+    const buttons = body.querySelectorAll('.row button');
+    buttons.forEach((b) => { b.disabled = true; });
     try {
       await api('POST', `/jobs/${encodeURIComponent(id)}/retry${query}`);
       toast(message, 'ok');
-      await openJob(id);
-    } catch (error) { toast(error.message, 'error', 8000); }
+      if (drawerJobId === id) await openJob(id);
+    } catch (error) {
+      buttons.forEach((b) => { b.disabled = false; });
+      toast(error.message, 'error', 8000);
+    }
   };
 
   const canRetry = job.status === 'failed' || job.status === 'needs_review';
@@ -612,6 +630,19 @@ async function renderRules(container, args) {
   let rules = await api('GET', '/rules');
   if (!container.isConnected) return;
   let drawHead = () => {};
+  let openYaml = null; // { folder, textarea } while a rule.yaml is open
+
+  /** The switch in the list changes rule.yaml: the open text has to follow, or its next save would undo it. */
+  function followSwitch(folder, on) {
+    if (openYaml?.folder !== folder) return;
+    if (!dirty) { drawEditor(); return; }
+    const { textarea } = openYaml;
+    const [start, end] = [textarea.selectionStart, textarea.selectionEnd];
+    const line = /^enabled[ \t]*:[^#\n]*/m;
+    textarea.value = line.test(textarea.value) ? textarea.value.replace(line, (old) => `enabled: ${on}${/[ \t]*$/.exec(old)[0]}`) : `enabled: ${on}\n${textarea.value}`;
+    textarea.setSelectionRange(start, end);
+  }
+
   let editorRun = 0;
   let selected = args[0] ?? rules.find((r) => !r.isBase)?.folder ?? rules[0]?.folder;
   let currentFile = null;
@@ -638,6 +669,7 @@ async function renderRules(container, args) {
             const result = await api('POST', `/rules/${encodeURIComponent(rule.folder)}/enabled`, { enabled: e.target.checked });
             toast(e.target.checked ? `Bekapcsolva: ${rule.name}` : `Kikapcsolva: ${rule.name}`, 'ok');
             if (result.warnings?.length) toast(result.warnings.join(' '), 'warn');
+            followSwitch(rule.folder, e.target.checked);
           } catch (error) {
             e.target.checked = !e.target.checked;
             toast(error.message, 'error', 8000);
@@ -671,6 +703,7 @@ async function renderRules(container, args) {
   async function drawEditor() {
     const mine = ++editorRun;
     drawHead = () => {};
+    openYaml = null;
     editor.textContent = '';
     const rule = rules.find((r) => r.folder === selected);
     if (!rule) {
@@ -690,13 +723,21 @@ async function renderRules(container, args) {
     const textarea = el('textarea', { class: 'code', spellcheck: 'false', 'aria-label': currentFile });
     const status = el('div', { role: 'status' });
     const fileInfo = rule.files.find((f) => f.path === currentFile);
+    let failed = null;
     try {
       textarea.value = (await api('GET', `/rules/${encodeURIComponent(rule.folder)}/file?path=${encodeURIComponent(currentFile)}`)).content;
     } catch (error) {
-      textarea.value = '';
-      status.append(messageList([], [error.status === 404 ? 'A fájl még nem létezik; mentéskor létrejön.' : error.message]));
+      if (error.status === 404) status.append(messageList([], ['A fájl még nem létezik; mentéskor létrejön.']));
+      else failed = error;
     }
     if (mine !== editorRun || !container.isConnected) return;
+    if (failed) {
+      // No empty field here: saving it would wipe the file.
+      add(editor, el('h2', { text: rule.name ?? rule.folder }), tabs, messageList([`A fájl nem tölthető be. ${failed.message}`]), el('button', { type: 'button', onclick: () => drawEditor() }, 'Újra'));
+      if (failed.status === 401) document.addEventListener('efm:login', () => { if (mine === editorRun && container.isConnected) drawEditor(); }, { once: true });
+      return;
+    }
+    if (file === 'rule.yaml') openYaml = { folder: rule.folder, textarea };
     textarea.addEventListener('input', () => { dirty = true; });
     let leaving = false;
     textarea.addEventListener('focus', () => { leaving = false; });
@@ -719,11 +760,12 @@ async function renderRules(container, args) {
         const result = await api('PUT', `/rules/${encodeURIComponent(rule.folder)}/file?path=${encodeURIComponent(file)}`, { content });
         if (mine === editorRun) dirty = textarea.value !== content; // typed on while it was being saved
         status.append(messageList(result.errors, result.warnings, 'Mentve. A szabályok újratöltve.'));
-        await reload();
       } catch (error) {
         status.append(messageList(error.body?.errors ?? [error.message], error.body?.warnings ?? []));
-        status.prepend(el('p', { class: 'error-text', text: 'Nem mentettem: a szabály hibás lenne.' }));
+        status.prepend(el('p', { class: 'error-text', text: error.status === 422 ? 'Nem mentettem: a szabály hibás lenne.' : 'Nem mentettem.' }));
+        return;
       }
+      await reload().catch((error) => toast(error.message, 'error', 8000));
     }
 
     const head = el('div');
@@ -737,7 +779,7 @@ async function renderRules(container, args) {
     drawHead();
     const actions = el('div', { class: 'row' },
       el('button', { type: 'button', class: 'primary', onclick: save }, 'Mentés'),
-      rule.isBase ? null : el('button', { type: 'button', onclick: () => { location.hash = `#/tesztkonzol/${encodeURIComponent(rule.id ?? rule.folder)}`; } }, 'Tesztelés a Tesztkonzolban'),
+      rule.isBase ? null : el('button', { type: 'button', onclick: () => { location.hash = `#/tesztkonzol/${encodeURIComponent(rules.find((x) => x.folder === rule.folder)?.id ?? rule.folder)}`; } }, 'Tesztelés a Tesztkonzolban'),
       el('span', { class: 'spacer' }),
       rule.isBase ? null : el('button', { type: 'button', onclick: () => addSkillDialog(rule) }, '+ Skill fájl'),
       fileInfo?.kind === 'skill' ? el('button', { type: 'button', class: 'danger', onclick: async () => {
@@ -813,7 +855,7 @@ function promptPackageCard(isDirty, onChanged) {
   const show = (...nodes) => { result.textContent = ''; add(result, ...nodes); };
 
   async function download() {
-    const response = await fetch('/admin/api/prompt-package', { credentials: 'same-origin' });
+    const response = await send('/prompt-package');
     if (!response.ok) throw new ApiError(response.status, null);
     const url = URL.createObjectURL(await response.blob());
     const name = /filename="?([^";]+)/.exec(response.headers.get('Content-Disposition') ?? '')?.[1] ?? 'efmailagent-prompt.zip';
@@ -877,11 +919,14 @@ function promptPackageCard(isDirty, onChanged) {
 
 // ---------- Tesztkonzol ----------
 
+const testLetter = {};
+
 async function renderTestConsole(container, args) {
   const [rules, samples] = await Promise.all([api('GET', '/rules'), api('GET', '/samples').catch(() => [])]);
+  if (!container.isConnected) return;
   const usable = rules.filter((r) => !r.isBase && r.valid);
   const ruleSelect = el('select', { id: 'test-rule' }, usable.map((r) => el('option', { value: r.id, text: `${r.name} (${r.id})${r.enabled ? '' : ' – kikapcsolva'}` })));
-  if (args[0]) ruleSelect.value = args[0];
+  if (usable.some((x) => x.id === args[0])) [ruleSelect.value] = args;
   const sampleSelect = el('select', { id: 'test-sample' }, el('option', { value: '', text: '– minta e-mail betöltése –' }), samples.map((s, i) => el('option', { value: i, text: `${s.file}, ${s.subject}` })));
   const subject = el('input', { id: 'test-subject', type: 'text', placeholder: 'pl. Fwd: Előrendelés tavaszra' });
   const from = el('input', { id: 'test-from', type: 'text', placeholder: 'Név <cim@example.hu>' });
@@ -896,6 +941,12 @@ async function renderTestConsole(container, args) {
     from.value = sample.from ?? '';
     body.value = sample.body ?? '';
   });
+
+  // Going to the rule and back is the normal way to work here: the letter stays.
+  for (const field of [subject, from, body]) {
+    field.value = testLetter[field.id] ?? '';
+    cleanups.push(() => { testLetter[field.id] = field.value; });
+  }
 
   container.append(
     el('div', { class: 'page-header' }, el('div', {}, el('h1', { text: 'Tesztkonzol' }),
@@ -965,7 +1016,8 @@ async function renderTestConsole(container, args) {
 const SETTING_LABELS = { Port: 'Port', TimeoutSeconds: 'Időkorlát', Temperature: 'Temperature', NumCtx: 'Kontextus', BaseUrl: 'Szerver címe', Model: 'Modell', MaxOutputTokens: 'Leghosszabb válasz',
   MonthlyBudgetUsd: 'Havi költségplafon', Prices: 'Bemenet és kimenet ára', Delimiter: 'Elválasztó', DecimalSeparator: 'Tizedesjel', Encoding: 'Kódolás', LockRetrySeconds: 'Zárolt fájl: várakozás',
   MockDir: 'Mock válaszok mappája', MockDelayMs: 'Mock késleltetés', Output: 'Kimeneti mappa' };
-const settingsError = (text) => text.replace(/\b(?:Server|Llm|Csv|Paths)(?:\.\w+)?\.(\w+)\b/g, (all, name) => (SETTING_LABELS[name] ? `„${SETTING_LABELS[name]}”` : all))
+const PROVIDER_SECTIONS = { ClaudeCli: 'claude_cli', ClaudeApi: 'claude_api', MistralApi: 'mistral_api', AlibabaApi: 'alibaba_api', ZaiApi: 'zai_api' };
+const settingsError = (text) => text.replace(/\bLlm\.(ClaudeCli|ClaudeApi|MistralApi|AlibabaApi|ZaiApi)\.(?=\w)/g, (all, section) => `${PROVIDERS[PROVIDER_SECTIONS[section]]}: Llm.`).replace(/\b(?:Server|Llm|Csv|Paths)(?:\.\w+)?\.(\w+)\b/g, (all, name) => (SETTING_LABELS[name] ? `„${SETTING_LABELS[name]}”` : all))
   .replace(/'(\w+)' szolgáltatónál/g, (all, id) => (PROVIDERS[id] ? `„${PROVIDERS[id]}” szolgáltatónál` : all));
 
 
@@ -973,7 +1025,7 @@ async function renderSettings(container) {
   const [s, rules] = await Promise.all([api('GET', '/settings'), api('GET', '/rules')]);
   if (!container.isConnected) return;
   let dirty = false;
-  hasUnsavedChanges = () => dirty;
+  hasUnsavedChanges = () => dirty || fileNames.isDirty() || Object.values(apis).some((a) => a.keyTyped());
   const field = (label, input, hint) => el('label', { class: 'field' }, el('span', {}, label, hint ? el('span', { class: 'hint', text: ` – ${hint}` }) : null), input);
   const input = (id, value, attrs = {}) => el('input', { id, value: value ?? '', ...attrs });
 
@@ -1018,7 +1070,7 @@ async function renderSettings(container) {
     const list = el('datalist', { id: `${prefix}-models` }, models.map(([name, , , text]) => el('option', { value: name, text })));
     const modelInput = input(id('model'), stored.model, { list: list.id });
     const url = address ? input(id('url'), stored.baseUrl, { type: 'url' }) : null;
-    const budget = input(id('budget'), stored.monthlyBudgetUsd, { type: 'number', min: 0, step: 1 });
+    const budget = input(id('budget'), stored.monthlyBudgetUsd, { type: 'number', min: 0, step: 0.01 });
     const inputPrice = input(id('input'), stored.inputPrice, { type: 'number', min: 0, step: 0.01 });
     const outputPrice = input(id('output'), stored.outputPrice, { type: 'number', min: 0, step: 0.01 });
     const max = input(id('max'), stored.maxOutputTokens, { type: 'number', min: 1000, max: 128000, step: 1000 });
@@ -1036,11 +1088,12 @@ async function renderSettings(container) {
     async function saveKey(remove) {
       keyMessage.textContent = '';
       try {
-        if (remove) { if (!confirm('Törlöd a tárolt API-kulcsot?')) return; await api('DELETE', `/llm/keys/${providerId}`); } else await api('PUT', `/llm/keys/${providerId}`, { key: keyInput.value });
+        if (remove) { if (!confirm('Törlöd a tárolt API-kulcsot?')) return false; await api('DELETE', `/llm/keys/${providerId}`); } else await api('PUT', `/llm/keys/${providerId}`, { key: keyInput.value });
         keyInput.value = '';
         toast(remove ? 'A kulcs törölve.' : 'A kulcs titkosítva tárolva.', 'ok');
-        await drawStatus();
-      } catch (error) { keyMessage.append(messageList([error.message])); }
+        await drawStatus().catch(() => {});
+        return true;
+      } catch (error) { keyMessage.append(messageList([error.message])); return false; }
     }
     const keyDelete = el('button', { type: 'button', class: 'danger', onclick: () => saveKey(true) }, 'Kulcs törlése');
     const number = (field) => (field.value === '' ? null : Number(field.value));
@@ -1056,7 +1109,9 @@ async function renderSettings(container) {
         el('div', { class: 'form-grid' }, field('Modell', modelInput), list, field('Havi költségplafon (USD)', budget, '0 = nincs'),
           field('Bemenet ára (USD)', inputPrice, '1 millió token'), field('Kimenet ára (USD)', outputPrice, '1 millió token'), field('Leghosszabb válasz (token)', max)),
         el('p', { class: 'muted small', text: 'Az árakból csak a becsült költség készül. A plafont elérve a feldolgozás a következő hónapig megáll.' })),
-      budgetMissing: () => budget.value.trim() === '',
+      keyTyped: () => keyInput.value.trim() !== '',
+      saveKey: () => saveKey(false),
+      saved: () => Object.assign(stored, { model: modelInput.value.trim(), inputPrice: inputPrice.value, outputPrice: outputPrice.value }),
       payload: () => ({ model: modelInput.value, maxOutputTokens: Number(max.value), monthlyBudgetUsd: Number(budget.value), inputPrice: number(inputPrice), outputPrice: number(outputPrice), baseUrl: url?.value ?? null }),
       drawKey: (st) => {
         keyState.textContent = st.keyError ?? (st.keyStored ? `Van tárolt kulcs, a vége: …${st.keyTail ?? ''}` : 'Még nincs tárolt kulcs.');
@@ -1078,7 +1133,7 @@ async function renderSettings(container) {
   const selectedProvider = () => (mode === 'local' ? provider.value : mode);
   const llmPayload = () => ({
     provider: selectedProvider(), baseUrl: baseUrl.value, model: model.value, timeoutSeconds: Number(timeout.value), temperature: Number(temperature.value),
-    numCtx: Number(numCtx.value), think: think.checked, mockDir: mockDir.value, mockDelayMs: Number(mockDelay.value), fallback: fallback.value,
+    numCtx: Number(numCtx.value), think: think.checked, mockDir: mockDir.value, mockDelayMs: Number(mockDelay.value), fallback: fallback.value, localProvider: provider.value === 'mock' ? null : provider.value,
     claudeCli: { path: cliPath.value, model: cliModel.value, allowExtraUsage: cliExtra.checked },
     claudeApi: apis.claude_api.payload(), mistralApi: apis.mistral_api.payload(), zaiApi: apis.zai_api.payload(), alibabaApi: apis.alibaba_api.payload(),
   });
@@ -1182,11 +1237,34 @@ async function renderSettings(container) {
     }
   }
 
+  /** Empty or odd numbers, also on the tiles that are not shown now, named as on the page. */
+  function numberErrors() {
+    const errors = [];
+    for (const node of container.querySelectorAll('.settings input[type=number]')) {
+      if (node.closest('#ollama-wizard')) continue;
+      const panel = Object.entries(apis).find(([, a]) => a.node.contains(node));
+      const name = `${panel ? `${PROVIDERS[panel[0]]}: ` : ''}„${node.closest('label').firstChild.firstChild.textContent.trim()}”`;
+      const { min, max } = node;
+      if (node.validity.badInput || node.value.trim() === '') errors.push(`${name}: írj be egy számot${min === '0' ? ' (lehet 0 is)' : ''}.`);
+      else if ((min !== '' && Number(node.value) < Number(min)) || (max !== '' && Number(node.value) > Number(max)) || Number(node.value) > 1e9) errors.push(`${name}: ${max === '' ? `legalább ${min}, és nem lehet ilyen nagy` : `${min} és ${max} közötti szám kell`}.`);
+      else if (Number(node.step || 1) >= 1 && !Number.isInteger(Number(node.value))) errors.push(`${name}: egész szám kell.`);
+    }
+    return errors;
+  }
+
   async function save() {
     saveStatus.textContent = '';
-    if (apis[mode]?.budgetMissing()) {
-      saveStatus.append(messageList(['Nincs mentve. A havi költségplafonhoz írj be egy összeget, vagy 0-t, ha nem kell plafon.']));
+    const wrong = numberErrors();
+    if (wrong.length) {
+      saveStatus.append(messageList(wrong.map((text, i) => (i ? text : `Nincs mentve. ${text}`))));
       return;
+    }
+    // A typed key belongs to what is being saved.
+    for (const [id, panel] of Object.entries(apis)) {
+      if (panel.keyTyped() && !(await panel.saveKey())) {
+        saveStatus.append(messageList([`Nincs mentve. ${PROVIDERS[id]}: a beírt API-kulcs nem jó.`]));
+        return;
+      }
     }
     edits = 0;
     try {
@@ -1197,10 +1275,11 @@ async function renderSettings(container) {
         port: Number(port.value),
       });
       const files = await fileNames.save();
+      Object.values(apis).forEach((panel) => panel.saved());
       const notes = [];
       if (r.appliedNow.length) notes.push(`Azonnal érvényes: ${r.appliedNow.join(', ')}.`);
       saveStatus.append(messageList(files, r.restartRequired.map((x) => `Újraindítás szükséges: ${x}`), files.length ? 'A többi beállítás mentve.' : `Mentve. ${notes.join(' ')}`));
-      dirty = edits > 0 || files.length > 0;
+      dirty = edits > 0;
       const folder = (await api('GET', '/settings')).outputFolderResolved;
       currentFolder.textContent = `Jelenleg: ${folder}`;
       fileNames.setFolder(folder);
@@ -1252,6 +1331,7 @@ async function renderSettings(container) {
   // These save themselves at once; everything else waits for the Mentés button.
   const changed = (e) => {
     if (e.target.closest('#ollama-wizard, #addon-section, #master-section') || e.target.type === 'password') return;
+    if (e.target.closest('.output-rules')) { saveStatus.textContent = ''; return; } // knows by itself what is not saved
     dirty = true;
     edits += 1;
     saveStatus.textContent = '';
@@ -1265,6 +1345,14 @@ async function renderSettings(container) {
   cleanups.push(() => { watcher.disconnect(); document.documentElement.style.scrollPaddingBottom = ''; });
   updateMode();
   drawStatus().catch((error) => statusBox.append(...meta('Állapot', error.message)));
+  // The wizard saves the model itself; the fields here must show it, or the next save would put the old one back.
+  ollamaCard.onModelSet = (name, address) => {
+    [model.value, baseUrl.value, provider.value, mode] = [name, address, 'ollama', 'local'];
+    modeBox.querySelector('input[value="local"]').checked = true;
+    updateMock();
+    updateMode();
+    drawStatus().catch(() => {});
+  };
   drawOllamaWizard(ollamaCard);
   drawAddonCard(addonCard);
   drawMasterCard(masterCard).catch((error) => masterCard.append(messageList([error.message])));
@@ -1310,6 +1398,8 @@ function progressBar(percent, label) {
 let pendingUpgrade = null; // model update in progress: { from, to } (download, then switch, then offer deleting the old one)
 
 async function drawOllamaWizard(card, baseUrlOverride) {
+  const mine = {};
+  card.run = mine;
   card.textContent = '';
   card.append(el('h2', { text: 'AI telepítése és modellválasztás (Ollama)' }),
     el('p', { class: 'muted', text: 'Lépésről lépésre: az Ollama (helyi AI szerver) telepítése, egy modell letöltése, majd a program beállítása erre a modellre. A levelek ezen a gépen maradnak.' }),
@@ -1318,9 +1408,11 @@ async function drawOllamaWizard(card, baseUrlOverride) {
   try {
     st = await api('GET', `/ollama${baseUrlOverride ? `?baseUrl=${encodeURIComponent(baseUrlOverride)}` : ''}`);
   } catch (error) {
+    if (card.run !== mine) return;
     card.lastChild.replaceWith(messageList([error.message]));
     return;
   }
+  if (card.run !== mine) return; // drawn again meanwhile
   card.lastChild.remove();
 
   const url = el('input', { id: 'ollama-url', type: 'url', value: st.baseUrl, 'aria-label': 'Az Ollama címe' });
@@ -1393,6 +1485,7 @@ async function drawOllamaWizard(card, baseUrlOverride) {
     applyStatus.textContent = '';
     try {
       await api('POST', '/ollama/apply', { model, baseUrl: url.value });
+      card.onModelSet?.(model, url.value);
       if (!quiet) toast(`Az AI beállítva: ${model}`, 'ok');
       if (!quiet) route(); // redraw the settings page with the new values
       return true;
@@ -1523,8 +1616,12 @@ async function drawOllamaWizard(card, baseUrlOverride) {
   async function watchTask() {
     for (;;) {
       let t;
-      try { t = await api('GET', '/ollama/task'); } catch { return; }
-      if (!card.isConnected) return;
+      try { t = await api('GET', '/ollama/task'); } catch (error) {
+        if (error.status !== 0 || !card.isConnected) return;
+        await new Promise((r) => setTimeout(r, 2000)); // the download goes on in the program
+        continue;
+      }
+      if (!card.isConnected || card.run !== mine) return;
       drawTask(t);
       if (!t.running) {
         if (!t.failed && pendingUpgrade && t.kind === 'pull' && t.model === pendingUpgrade.to) {
@@ -1545,18 +1642,30 @@ async function drawOllamaWizard(card, baseUrlOverride) {
     if (area) { area.textContent = ''; area.append(el('div', { class: 'task-box' }, el('span', { text: t.message }))); }
   }
   if (st.task?.running) watchTask();
-  else drawTask(st.task?.failed ? st.task : null);
+  else {
+    drawTask(st.task?.failed ? st.task : null);
+    // The page was left during the download: the promised switch is done now.
+    if (pendingUpgrade && st.task?.kind === 'pull' && st.task.model === pendingUpgrade.to) {
+      const { from, to } = pendingUpgrade;
+      pendingUpgrade = null;
+      if (!st.task.failed) await finishUpgrade(from, to);
+    }
+  }
 }
 
 // ---------- Beállítások: Thunderbird bővítmény ----------
 
 async function drawAddonCard(card, resultMessages) {
+  const mine = {};
+  card.run = mine;
   card.textContent = '';
   card.append(el('h2', { text: 'Thunderbird bővítmény' }));
   let st;
   try {
     st = await api('GET', '/addon');
+    if (card.run !== mine) return;
   } catch (error) {
+    if (card.run !== mine) return;
     card.append(messageList([error.message]));
     return;
   }
@@ -1594,7 +1703,7 @@ async function drawAddonCard(card, resultMessages) {
 function outputRules(rules, folder) {
   const usable = rules.filter((r) => !r.isBase && r.valid);
   const entries = [];
-  const actions = { save: async () => (await Promise.all(entries.map((e) => e.save()))).flat(), setFolder: (value) => { folder = value; entries.forEach((e) => e.update()); } };
+  const actions = { save: async () => (await Promise.all(entries.map((e) => e.save()))).flat(), setFolder: (value) => { folder = value; entries.forEach((e) => e.update()); }, isDirty: () => entries.some((e) => e.isDirty()) };
   if (!usable.length) return { ...actions, node: el('p', { class: 'muted', text: 'Nincs érvényes szabály.' }) };
   const example = (pattern) => {
     const now = new Date();
@@ -1630,7 +1739,8 @@ function outputRules(rules, folder) {
         return errors.map((e) => `${rule.name}: ${e}`);
       }
     };
-    entries.push({ update, save: async () => (stored[0] === mode.value && stored[1] === file.value ? [] : write()) });
+    const isDirty = () => stored[0] !== mode.value || stored[1] !== file.value;
+    entries.push({ update, isDirty, save: async () => (isDirty() ? write() : []) });
     const save = el('button', { type: 'button', onclick: write }, 'Mentés');
     return el('tr', {},
       el('td', {}, el('strong', { text: rule.name ?? rule.folder }), rule.enabled ? null : el('div', { class: 'small muted', text: 'kikapcsolva' })),

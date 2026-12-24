@@ -7,12 +7,14 @@ namespace EfMailAgent.Processing;
 /// Checks an answer in the common order schema and turns it into CSV rows. Lines the model could not interpret become
 /// rows of their own, so nothing the customer wrote is lost silently.
 /// </summary>
-public static class OrderExtraction
+public static partial class OrderExtraction
 {
     public const string UncertainPartner = "A partner nem egyértelmű.";
     public const string UncertainItem = "Az AI szerint a tétel bizonytalan.";
     public const string MissingQuantity = "A mennyiség hiányzik.";
     public const string InvalidQuantity = "A mennyiség nem pozitív szám.";
+    public const string FractionalQuantity = "A mennyiség nem egész szám.";
+    public const string AmbiguousNumber = "A levélben álló szám kétféleképpen olvasható (ezres pont vagy tizedesjel).";
     public const string UnreadLine = "Nem értelmezett sor a levélben.";
 
     public static ValidationOutcome Validate(JsonObject schema, JsonNode? answer)
@@ -58,6 +60,11 @@ public static class OrderExtraction
         return reasons;
     }
 
+    private static double? Number(JsonNode value) => double.Parse(value.ToJsonString(), System.Globalization.CultureInfo.InvariantCulture);
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"(?<![\d.,])[1-9]\d{0,2}[.,]\d{3}(?!\d|[.,]\d)")]
+    private static partial System.Text.RegularExpressions.Regex ThousandsOrDecimal();
+
     private static ExtractedRow ItemRow(JsonObject partner, JsonObject item, IReadOnlyList<string> corrections)
     {
         var reasons = new List<string>(corrections);
@@ -67,8 +74,14 @@ public static class OrderExtraction
             reasons.Add(UncertainItem);
         if (item["mennyiseg"] is not { } quantity)
             reasons.Add(MissingQuantity);
-        else if (double.Parse(quantity.ToJsonString(), System.Globalization.CultureInfo.InvariantCulture) <= 0)
+        else if (Number(quantity) is var amount && amount <= 0)
             reasons.Add(InvalidQuantity);
+        else if (amount % 1 != 0 && MasterData.OrderMatcher.IsWholeUnit(item["egyseg"]?.GetValue<string>()))
+            reasons.Add(FractionalQuantity);
+        // "1.000 db" read as 1: the model writes a number, so only the quoted line shows it.
+        if (item["eredeti_szoveg"]?.GetValue<string>() is { } line && ThousandsOrDecimal().Matches(line).Select(m => double.Parse(m.Value.Replace(',', '.'), System.Globalization.CultureInfo.InvariantCulture))
+                .Any(n => n == (item["mennyiseg"] is { } q ? Number(q) : null) || n == (item["egysegar"] is { } p ? Number(p) : null)))
+            reasons.Add(AmbiguousNumber);
         return Row(partner, item, reasons);
     }
 

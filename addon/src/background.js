@@ -3,4 +3,6 @@
 import { createAgent } from './core/agent.js';
 import { wireAgent } from './core/wiring.js';
 
-wireAgent(messenger, createAgent({ messenger, fetch: (...args) => fetch(...args), log: console }));
+const agent = createAgent({ messenger, fetch: (...args) => fetch(...args), log: console });
+wireAgent(messenger, agent);
+agent.ensureAlarms().catch(() => {});

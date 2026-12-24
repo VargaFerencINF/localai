@@ -135,4 +135,23 @@ public class PolicyFileTests
         Assert.True(File.Exists(first) && File.Exists(second));
         Assert.Null(PolicyFile.Backup(tmp.Combine("nincs.json"), now));
     }
+
+    [Theory]
+    [InlineData("""{"policies": {"ExtensionSettings": [1], "3rdparty": "x"}}""")]
+    [InlineData("""{"policies": {"ExtensionSettings": {"a@b": "szoveg"}}}""")]
+    public void Odd_values_do_not_crash(string json)
+    {
+        var root = System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();
+        Assert.Null(PolicyFile.Read(root, "a@b"));
+        Assert.Null(PolicyFile.InstallationMode(root, "a@b"));
+    }
+
+    [Fact]
+    public void Key_given_twice_is_reported_as_malformed()
+    {
+        using var tmp = new TempDir();
+        var path = tmp.Combine("policies.json");
+        File.WriteAllText(path, """{"policies": {}, "policies": {}}""");
+        Assert.Equal(PolicyFileState.Malformed, PolicyFile.Load(path).State);
+    }
 }

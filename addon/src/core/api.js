@@ -41,7 +41,8 @@ export function createApi({ fetch, config }) {
 
     if (accept.includes(response.status)) return { status: response.status, body: json, headers: response.headers };
     if (response.status === 401) throw new ApiError('unauthorized', 'Az EfMailAgent elutasította a tokent (401). Ellenőrizd a beállításokat.', 401);
-    if (response.status >= 500) throw new ApiError('server', `Az EfMailAgent hibát adott: HTTP ${response.status}`, response.status, json);
+    // Only these are the exe's own final answers; a 404 or 403 comes from something else that sits on the port.
+    if (![400, 413, 422].includes(response.status)) throw new ApiError('server', `Az EfMailAgent hibát adott: HTTP ${response.status}`, response.status, json);
     throw new ApiError('rejected', json?.error ?? `HTTP ${response.status}`, response.status, json);
   }
 

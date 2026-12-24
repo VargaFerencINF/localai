@@ -144,6 +144,8 @@ public sealed class ServiceManager(IProcessRunner runner, IServiceControl? contr
         {
             try
             {
+                if (exists && !keepAccount)
+                    control.Stop(ServiceName, StatusTimeout); // a running service keeps its old account
                 control.Start(ServiceName, StatusTimeout);
                 messages.Add("A szolgáltatás fut.");
             }

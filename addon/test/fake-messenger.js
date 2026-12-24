@@ -2,6 +2,7 @@
 // can assert on them. Behaviour follows the documented MV3 API (Thunderbird 128+): MessageList pagination with
 // continueList, messages.tags.*, folders.query/get, storage.managed rejecting when no policy is set, etc.
 import { readFileSync } from 'node:fs';
+import { collectInlineTextParts } from '../src/core/payload.js';
 
 function createEvent(name, calls) {
   const listeners = [];
@@ -122,6 +123,7 @@ export function createFakeMessenger({ managed = null, pageSize = 100, withConver
       async getFull(id) {
         record('messages.getFull', id);
         const entry = messages.get(id);
+        if (entry.tree) return clone(entry.tree);
         const parts = [];
         if (entry.text !== null) parts.push({ contentType: 'text/plain', body: entry.text, partName: '1.1' });
         if (entry.html !== null) parts.push({ contentType: 'text/html', body: entry.html, partName: '1.2' });
@@ -138,6 +140,7 @@ export function createFakeMessenger({ managed = null, pageSize = 100, withConver
       async listInlineTextParts(id) {
         record('messages.listInlineTextParts', id);
         const entry = messages.get(id);
+        if (entry.tree) return collectInlineTextParts(entry.tree);
         const parts = [];
         if (entry.text !== null) parts.push({ contentType: 'text/plain', content: entry.text });
         if (entry.html !== null) parts.push({ contentType: 'text/html', content: entry.html });
@@ -151,6 +154,7 @@ export function createFakeMessenger({ managed = null, pageSize = 100, withConver
         record('messages.query', queryInfo);
         const ids = [...messages.entries()]
           .filter(([, e]) => !queryInfo.folderId || [].concat(queryInfo.folderId).includes(e.folderId))
+          .filter(([, e]) => !queryInfo.headerMessageId || e.header.headerMessageId === queryInfo.headerMessageId)
           .filter(([, e]) => !queryInfo.fromDate || new Date(e.header.date) >= queryInfo.fromDate)
           .filter(([, e]) => !queryInfo.toDate || new Date(e.header.date) <= queryInfo.toDate)
           .map(([id]) => id);
@@ -269,7 +273,7 @@ export function createFakeMessenger({ managed = null, pageSize = 100, withConver
   }
 
   function addMessage({ folderId, subject, author = 'Kovács Péter <kovacs.peter@ertekesites.example>', recipients = ['eloreendeles@ertekesites.example'],
-    date = new Date(), headerMessageId, text = 'szöveg', html = null, attachments = [], tags: messageTags = [], rawHeaders = {} }) {
+    date = new Date(), headerMessageId, text = 'szöveg', html = null, attachments = [], tags: messageTags = [], rawHeaders = {}, tree = null }) {
     const id = nextMessageId++;
     messages.set(id, {
       folderId,
@@ -278,8 +282,20 @@ export function createFakeMessenger({ managed = null, pageSize = 100, withConver
       html,
       attachments,
       rawHeaders,
+      tree,
     });
     return id;
+  }
+
+  /** Thunderbird numbers the messages anew after a restart; `order` lists the old numbers in the new order. */
+  function restart(order) {
+    const entries = order.map((id) => messages.get(id));
+    messages.clear();
+    nextMessageId = 1;
+    for (const entry of entries) {
+      entry.header.id = nextMessageId;
+      messages.set(nextMessageId++, entry);
+    }
   }
 
   function addEml(path, folderId, overrides = {}) {
@@ -307,6 +323,7 @@ export function createFakeMessenger({ managed = null, pageSize = 100, withConver
     menus,
     addFolder,
     addMessage,
+    restart,
     addEml,
     callsOf: (name) => calls.filter((c) => c.name === name),
     tagsOf: (id) => [...messages.get(id).header.tags],
