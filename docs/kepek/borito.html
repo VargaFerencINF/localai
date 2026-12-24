@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<!-- Source of borito.png (README cover). Render: node scripts/render-cover.mjs -->
+<html lang="hu"><meta charset="utf-8">
+<style>
+@font-face { font-family: A; font-weight: 200 800; src: url(../../addon/ui/atkinson-latin-ext.woff2); unicode-range: U+0100-02BA, U+1E00-1EFF; }
+@font-face { font-family: A; font-weight: 200 800; src: url(../../addon/ui/atkinson-latin.woff2); unicode-range: U+0000-00FF, U+2000-206F; }
+* { box-sizing: border-box; margin: 0; }
+body { width: 1600px; height: 800px; position: relative; overflow: hidden; background: #dfeaea; font-family: A, sans-serif; color: #14262c; }
+svg { position: absolute; inset: 0; }
+.name { position: absolute; left: 84px; top: 112px; }
+h1 { font-size: 104px; line-height: 1; font-weight: 750; letter-spacing: -3px; color: #0f3d4c; }
+.name p { margin-top: 26px; font-size: 35px; line-height: 1.3; width: 600px; }
+.letter { position: absolute; left: 800px; top: 58px; width: 620px; height: 312px; background: #fff; padding: 26px 0 0 38px; font-size: 25px; line-height: 1.68; box-shadow: 0 1px 0 #b9cbcd, 0 14px 30px -18px rgba(15,61,76,.55); }
+.letter div { white-space: nowrap; }
+.catch { position: absolute; left: 84px; top: 508px; width: 1290px; border-collapse: collapse; font-size: 28px; color: #fff; }
+.catch th { text-align: left; font-weight: 500; font-size: 22px; color: #a9cdd4; padding: 0 22px 12px 0; }
+.catch td { height: 67px; border-top: 2px solid #2f6c7c; padding-right: 22px; white-space: nowrap; }
+.catch td:first-child { font-weight: 700; } .n { font-variant-numeric: tabular-nums; }
+.check td { color: #ffd38a; }
+</style>
+<body>
+<svg id="s" width="1600" height="800" fill="none"></svg>
+<div class="name"><h1>EfMailAgent</h1><p>A szabadon megírt rendelésből<br>ellenőrizhető táblázat lesz.</p></div>
+<div class="letter"><div>Szia!</div><div>Tavaszra tegyél félre nekem</div><div><span>tíz darab 4 méteres teleszkópos botot,</span></div><div>meg <span>húsz csomag 10-es feeder horgot,</span></div><div>és <span>pár tekercs 0,18-as monofilt.</span></div><div>Üdv, Tibor</div></div>
+<table class="catch"><thead><tr><th>Cikkszám<th>Megnevezés<th>Mennyiség<th>Állapot</thead><tbody>
+<tr class="check"><td>?<td>0,18-as monofil<td class="n">?<td>ellenőrzendő: két cikkre is illik
+<tr><td>HF-10<td>feeder horog, 10-es<td class="n">20 csomag<td>rendben
+<tr><td>TB-400<td>teleszkópos bot, 4 m<td class="n">10 db<td>rendben
+</tbody></table>
+<script>
+document.fonts.ready.then(() => {
+  const y0 = 446, xs = [1552, 1508, 1464];
+  const spans = [...document.querySelectorAll('.letter span')].map((e) => e.getBoundingClientRect());
+  const rows = [...document.querySelectorAll('.catch tbody tr')].map((e) => e.getBoundingClientRect()).reverse();
+  let out = `<path fill="#0f3d4c" d="M0 ${y0} q100 -9 200 0 t200 0 t200 0 t200 0 t200 0 t200 0 t200 0 t200 0 V800 H0Z"/><path stroke="#5fa3b1" stroke-width="3" d="M0 ${y0} q100 -9 200 0 t200 0 t200 0 t200 0 t200 0 t200 0 t200 0 t200 0"/>`;
+  let lines = '';
+  spans.forEach((a, i) => {
+    const y = a.bottom - 3, x = xs[i], r = rows[i], end = r.top + r.height / 2;
+    lines += `<path stroke="#d4472b" stroke-width="3" d="M${a.left} ${y} H${x - 16} q16 0 16 16 V${y0 - 30}"/>
+      <path stroke="#e9f3f4" stroke-width="2.5" d="M${x} ${y0 + 20} V${end - 14} c0 22 -26 22 -26 2 l-1 -6 l8 7"/>
+      <path stroke="#d4472b" stroke-width="5" stroke-linecap="round" d="M${x} ${y0 - 44} V${y0 - 20}"/>
+      <path fill="#d4472b" d="M${x - 11} ${y0} c0 -13 5 -21 11 -21 s11 8 11 21z"/><path fill="#fff" d="M${x - 11} ${y0} c0 12 6 22 11 26 c5 -4 11 -14 11 -26z"/>
+      <path stroke="#2f6c7c" stroke-width="2" stroke-dasharray="2 7" stroke-linecap="round" d="M1384 ${end} H${x - 38}"/>`;
+  });
+  document.getElementById('s').innerHTML = out;
+  const top = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  top.setAttribute('width', 1600); top.setAttribute('height', 800); top.setAttribute('fill', 'none'); top.innerHTML = lines;
+  document.body.append(top); document.body.dataset.ready = '1';
+});
+</script></body></html>
