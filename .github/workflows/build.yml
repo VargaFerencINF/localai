@@ -256,7 +256,7 @@ jobs:
           try { Invoke-WebRequest 'http://127.0.0.1:47811/api/health' -UseBasicParsing | Out-Null; throw 'API answered without token' } catch { if ($_.Exception.Response.StatusCode.value__ -ne 401) { throw } }
 
           # Installed files
-          foreach ($f in "$app\EfMailAgent.exe", "$app\USER_GUIDE_HU.md", "$app\samples\emails\index.json", "$app\samples\rules\eloreendeles\rule.yaml",
+          foreach ($f in "$app\EfMailAgent.exe", "$app\USER_GUIDE_HU.md", "$app\TELEPITES.md", "$app\samples\generated\torzs\cikkek.csv", "$app\samples\emails\index.json", "$app\samples\rules\eloreendeles\rule.yaml",
                           "$data\rules\eloreendeles\rule.yaml", "$data\rules\_base\system.md") {
             if (-not (Test-Path $f)) { throw "missing after install: $f" }
           }

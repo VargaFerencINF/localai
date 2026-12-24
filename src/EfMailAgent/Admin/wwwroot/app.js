@@ -600,17 +600,19 @@ function promptPackageCard(isDirty, onChanged) {
     toast('Promptcsomag mentve.', 'ok');
   }
 
+  /** picked: a package file, or null for the rule that comes with the program. */
   async function preview(picked) {
+    const path = picked ? '/prompt-package' : '/prompt-package/built-in';
     try {
-      const check = await api('POST', '/prompt-package', picked);
-      show(el('h3', { text: check.valid ? `Betöltés előtt: ${picked.name}` : 'Ez a csomag nem tölthető be' }),
+      const check = await api('POST', path, picked ?? undefined);
+      show(el('h3', { text: check.valid ? `Betöltés előtt: ${picked?.name ?? 'gyári szabály'}` : 'Ez a csomag nem tölthető be' }),
         check.note && check.valid ? el('p', { text: check.note }) : null,
         check.errors.length || check.warnings.length ? messageList(check.errors, check.warnings) : null,
         check.valid ? changeList(check.changes) : null,
         el('div', { class: 'row' },
           check.valid && check.changes.length ? el('button', { type: 'button', class: 'primary', onclick: guard(async () => {
-            const done = await api('POST', '/prompt-package?apply=true', picked);
-            await finished(done, 'A promptcsomag betöltve, azonnal érvényes.');
+            const done = await api('POST', `${path}?apply=true`, picked ?? undefined);
+            await finished(done, picked ? 'A promptcsomag betöltve, azonnal érvényes.' : 'A gyári szabály betöltve, azonnal érvényes.');
           }) }, 'Betöltés most') : null,
           el('button', { type: 'button', onclick: () => show() }, 'Mégse')));
     } catch (error) {
@@ -643,6 +645,7 @@ function promptPackageCard(isDirty, onChanged) {
       el('span', { class: 'spacer' }),
       el('button', { type: 'button', onclick: () => download().catch((e) => toast(e.message, 'error', 8000)) }, 'Mentés fájlba'),
       el('button', { type: 'button', onclick: () => file.click() }, 'Betöltés fájlból'),
+      el('button', { type: 'button', onclick: () => preview(null) }, 'Gyári szabály betöltése'),
       el('button', { type: 'button', onclick: () => backups().catch((e) => toast(e.message, 'error', 8000)) }, 'Korábbi állapotok')),
     file, result);
 }

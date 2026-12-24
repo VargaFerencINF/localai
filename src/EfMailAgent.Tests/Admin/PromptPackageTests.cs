@@ -56,6 +56,25 @@ public sealed class PromptPackageTests : IDisposable
         .Select(f => ("rules/" + Path.GetRelativePath(TestPaths.SampleRules, f).Replace('\\', '/'), File.ReadAllText(f)))]);
 
     [Fact]
+    public void Built_in_rule_replaces_an_older_one_after_a_backup_and_keeps_the_csv_name()
+    {
+        var before = _harness.Rules.Reload().FindById("eloreendeles")!;
+        Assert.Equal(EfMailAgent.Rules.OutputKind.Rows, before.Output.Kind);
+
+        Assert.False(_service.InstallBuiltIn(apply: false).Applied);
+        Assert.Equal(EfMailAgent.Rules.OutputKind.Rows, _harness.Rules.Reload().FindById("eloreendeles")!.Output.Kind);
+
+        var result = _service.InstallBuiltIn(apply: true);
+
+        Assert.True(result.Applied, string.Join("; ", result.Errors));
+        var after = _harness.Rules.Reload().FindById("eloreendeles")!;
+        Assert.Equal(EfMailAgent.Rules.OutputKind.Order, after.Output.Kind);
+        Assert.Equal(before.Output.FilePattern, after.Output.FilePattern);
+        Assert.True(_service.Restore(result.Backup!).Applied);
+        Assert.Equal(EfMailAgent.Rules.OutputKind.Rows, _harness.Rules.Reload().FindById("eloreendeles")!.Output.Kind);
+    }
+
+    [Fact]
     public void Export_holds_every_rule_file_and_the_complete_prompt_but_no_secret()
     {
         File.WriteAllText(RuleFile("eloreendeles/prompt.md.bak"), "régi");

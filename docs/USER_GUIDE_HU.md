@@ -14,14 +14,15 @@ A rendszer két részből áll, mindkettő ugyanazon a Windows szerveren fut:
 
 | Rész | Mit csinál |
 |---|---|
-| **EfMailAgent szolgáltatás** (Windows szolgáltatás) | Tárolja a szabályokat, sorba állítja a leveleket, egyenként elküldi őket a helyi mesterséges intelligenciának (AI), ellenőrzi a választ, és megírja a CSV fájlt. Van egy admin felülete a böngészőben. |
+| **EfMailAgent szolgáltatás** (Windows szolgáltatás) | Tárolja a szabályokat, sorba állítja a leveleket, egyenként elküldi őket a beállított mesterséges intelligenciának (AI), ellenőrzi a választ, és megírja a CSV fájlt. Van egy admin felülete a böngészőben. |
 | **EfMailAgent Thunderbird bővítmény** | Figyeli a beérkező leveleket. Ha a tárgy illik egy szabályra, beküldi a levelet a szolgáltatásnak, és címkével jelzi az állapotát. |
 
-Az AI egy **helyi modell** (Ollama vagy LM Studio) ugyanazon a gépen vagy a belső hálózaton. **A levelek tartalma
-nem hagyja el a céget.**
+Az AI háromféle lehet, a **Beállítások** oldalon választható: **helyi modell** (Ollama vagy LM Studio), **Claude
+előfizetéssel** vagy **Claude API-kulccsal**. **Helyi modellnél a levelek tartalma nem hagyja el a céget. A két
+Claude-módnál a levelek az Anthropichoz kerülnek.** A beállításuk leírása: `TELEPITES.md`.
 
 ```
- továbbított levél -> Thunderbird + bővítmény -> EfMailAgent szolgáltatás -> helyi AI
+ továbbított levél -> Thunderbird + bővítmény -> EfMailAgent szolgáltatás -> AI
                                                         |
                                                         v
                                     C:\ProgramData\EfMailAgent\output\*.csv
@@ -43,7 +44,7 @@ Egy levél útja:
 - Windows Server (vagy Windows 10/11) rendszergazdai joggal.
 - **Thunderbird** telepítve, a postafiók beállítva, egy bejelentkezett felhasználó alatt **folyamatosan futva**
   (a bővítmény csak futó Thunderbirdben működik; lásd 9. fejezet).
-- **Helyi AI szerver**: [Ollama](https://ollama.com) (alapértelmezett cím `http://127.0.0.1:11434`) vagy LM Studio
+- **AI**: helyi modell vagy Claude (lásd `TELEPITES.md`). Helyi modellhez: [Ollama](https://ollama.com) (alapértelmezett cím `http://127.0.0.1:11434`) vagy LM Studio
   (`http://127.0.0.1:1234/v1`), letöltött modellel. Javasolt kiindulás: egy 7-14 milliárd paraméteres, magyarul jól
   értő modell (pl. Qwen), legalább 16 GB RAM-mal, ideálisan GPU-val.
 
@@ -264,21 +265,14 @@ Tippek:
 - Gyűjts 5-10 valódi, jellemző levelet, és mindegyiken próbáld ki a változtatást.
 - A szerveren a parancssori `EfMailAgent.exe test-rule <szabaly> <levelfajl>` ugyanezt teszi.
 
-## 6. Partner- és cikklista mint „skill”
+## 6. Cikktörzs, partnertörzs és skillek
 
-A skill egy kiegészítő szövegfájl, amelyet az AI a szabály promptja után megkap (pl. partnerlista kódokkal,
-cikklista, mértékegységek). Az előrendelés szabálynál két skill van: `mertekegysegek.md` és `partnerek.md`.
+A cikkszámot és a partnerkódot a program maga keresi ki a két törzslistából, amelyek nem kerülnek az AI-hoz. Betöltés:
+**Beállítások** > **Cikktörzs és partnertörzs** (CSV, első sora `cikkszam;megnevezes;egyseg`, illetve
+`partnerkod;nev;email`). Csak az egyértelmű találatot tölti ki; a többi sor ellenőrzendő, a lehetséges cikkek a
+`jeloltek` oszlopban vannak. Más méret, ismeretlen márka vagy ellentmondó cikkszám sosem számít egyértelműnek.
 
-Partnerlista feltöltése:
-
-1. Admin felület > **Szabályok** > `eloreendeles` > `skills/partnerek.md` fül.
-2. A „A lista jelenleg üres.” sor helyére másold be a partnereket soronként, `név;kód` formában, pl. az ERP-ből
-   exportált listából:
-   ```
-   Horgász Centrum Kft.;P00123
-   Pecás Paradicsom Bt.;P00456
-   ```
-3. Mentsd. Ezután az AI kitölti a `partner_kod` oszlopot, ha a partner egyértelműen azonosítható.
+A skill egy kiegészítő szövegfájl, amelyet az AI a szabály promptja után megkap (pl. mértékegységek, céges szóhasználat).
 
 Új skill: a szabály oldalán a **+ Skill fájl** gomb. A program létrehozza a fájlt a `skills\` mappában, és
 fel is veszi a `rule.yaml` `skills:` listájába.
@@ -326,15 +320,27 @@ Minden sor elején ugyanazok az oszlopok állnak, utánuk a szabály saját oszl
 | `message_id` | A levél egyedi azonosítója |
 | `statusz` | `ok` vagy `ellenorzendo` |
 
-Az előrendelés szabály oszlopai: `partner_nev`, `partner_kod`, `cikk_megnevezes`, `cikkszam`, `mennyiseg`,
-`mennyisegi_egyseg`, `egysegar`, `penznem`, `kert_szallitasi_datum`, `megjegyzes`, `bizonyossag`.
+Az előrendelés szabály oszlopai:
+
+| Oszlop | Jelentés |
+|---|---|
+| `partner_nev`, `partner_kod` | A partner neve a levélből, és a kódja a partnertörzsből |
+| `cikk_megnevezes`, `cikkszam` | A cikk leírása a levélből, és a cikkszám a cikktörzsből |
+| `mennyiseg`, `mennyisegi_egyseg` | A kért mennyiség és egysége |
+| `egysegar`, `penznem`, `kert_szallitasi_datum`, `megjegyzes` | Ha a levélben szerepel |
+| `eredeti_szoveg` | A levél sora, amelyből a tétel készült |
+| `levelbeli_partnerkod`, `levelbeli_cikkszam` | A levélben leírt kód, változatlanul |
+| `jeloltek` | Nem egyértelmű tételnél a lehetséges cikkek |
+| `ellenorzes_oka` | Miért ellenőrzendő a sor |
+
+Az 1.3.0-s vagy régebbi szabály oszlopai mások; az új szabály betöltése a `TELEPITES.md` 1. pontjában.
 
 ### 7.3 Sor- és levélállapotok
 
 | Sor `statusz` | Mikor |
 |---|---|
-| `ok` | Minden kötelező mező ki van töltve, a bizonyosság nem alacsony |
-| `ellenorzendo` | Az AI „alacsony” bizonyosságot adott, vagy egy kötelező mező üres. **Ember nézze meg.** |
+| `ok` | Minden kötelező mező ki van töltve, és a tétel egyértelmű |
+| `ellenorzendo` | Hiányzik egy kötelező adat, bizonytalan a tétel, vagy nincs egyértelmű cikk vagy partner. Az okot az `ellenorzes_oka` írja. **Ember nézze meg.** |
 
 | Levél (feladat) állapota | Thunderbird címke | Jelentés |
 |---|---|---|
@@ -371,6 +377,7 @@ Az NPU (pl. Intel AI Boost) terhelését a program nem méri; az Ollama jelenleg
 | **A bővítmény nem látszik a Thunderbirdben** | A Thunderbird nem lett újraindítva, vagy a szabályzat nincs bejegyezve | Zárd be teljesen a Thunderbirdöt (tálcáról is), és indítsd újra. Parancssorban: `EfMailAgent.exe addon-status`. Ha hibát jelez: `EfMailAgent.exe install-addon` (rendszergazdaként), majd Thunderbird újraindítás. Ha a szabályzat nem működik: `EfMailAgent.exe install-addon --mode profile`. |
 | **A címkék nem változnak** („AI: sorban” marad) | A szolgáltatás nem fut, vagy az AI lassú / elérhetetlen | Admin felület > Áttekintés: hány levél vár, fut-e a feldolgozás. Szolgáltatások (`services.msc`) > EfMailAgent fut-e. A bővítmény 60 másodpercenként frissít; ha a Thunderbird be volt zárva, induláskor pótolja. |
 | **Egy levél nem kapott címkét** | A tárgyban nincs kulcsszó, vagy a levél nem figyelt mappába érkezett | Ellenőrizd a tárgyat (3. fejezet). Más mappát a bővítmény beállításaiban lehet hozzáadni. Kézi beküldés: jobb gomb > Küldés AI feldolgozásra. |
+| **Claude-mód nem működik** (belépés, keret, API-kulcs) | | Lásd a `TELEPITES.md` hibaelhárítási táblázatát. |
 | **„AI nem elérhető” az Áttekintésen** | Az Ollama / LM Studio nem fut, rossz cím vagy modellnév | Indítsd el az AI szervert. Böngészőben nyisd meg `http://127.0.0.1:11434` (Ollama: „Ollama is running”). Beállítások oldal: cím, modell, **Kapcsolat tesztelése**. A levelek közben nem vesznek el: a sor megvárja, amíg az AI újra elérhető. |
 | **A CSV-be nem kerül új sor, a naplóban „zárolt fájl”** | A CSV meg van nyitva Excelben | Zárd be az Excelt. A program 10 percig próbálkozik, utána a sorokat egy külön `<fájlnév>_pending_<azonosító>.csv` fájlba írja ugyanabba a mappába; ennek tartalmát kézzel kell a fő fájlhoz másolni. **Sor nem vész el.** Tipp: a CSV-t másolatként nyisd meg, vagy csak olvasásra. |
 | **„Érvénytelen token” / a Kapcsolat tesztelése 401-et ír** | A bővítmény régi tokent használ (pl. újratelepítés után) | `EfMailAgent.exe install-addon` újra beírja a helyes tokent, majd Thunderbird újraindítás. Kézi beállításnál: `EfMailAgent.exe print-token`, és másold be a bővítmény beállításaiba. |
@@ -408,6 +415,7 @@ Ezt a mappát kell rendszeresen menteni: `C:\ProgramData\EfMailAgent\`
 |---|---|---|
 | `appsettings.json` | beállítások, token | fontos |
 | `rules\` | a szabályok (a te munkád!) | **nagyon fontos** |
+| `torzs\` | a cikktörzs és a partnertörzs | fontos |
 | `output\` | a CSV fájlok (ha nem máshova állítottad) | **nagyon fontos** |
 | `data\queue.db` | a feladatok listája és előzményei | hasznos |
 | `logs\` | napló | nem szükséges |
@@ -425,6 +433,8 @@ mentőprogram árnyékmásolatát (VSS) használni.
 A Thunderbird frissítése után a szolgáltatás induláskor ellenőrzi, hogy a bővítmény bejegyzése megvan-e, és ha
 kell, helyreállítja.
 
+Az új gyári szabályt a frissítés nem tölti be magától: **Szabályok** > **Gyári szabály betöltése**.
+
 ### Eltávolítás
 
 Vezérlőpult > Programok > EfMailAgent > Eltávolítás. A telepítő megkérdezi, törölje-e az adatmappát (alapból
@@ -441,7 +451,9 @@ A `--help` minden parancsnál magyar leírást ad.
 | *(paraméter nélkül)* | Elindítja a programot és megnyitja a kezelőfelületet; ha már fut, csak a felületet nyitja meg (`--no-browser`: böngésző nélkül) |
 | `open-admin` | Megnyitja a kezelőfelületet (asztali ablakban), bejelentkezve |
 | `validate-rules` | Ellenőrzi a szabályokat |
-| `test-rule <szabaly> <fajl>` | Egy levelet lefuttat egy szabályon (CSV írás nélkül) |
+| `test-rule <szabaly> --file <fajl>` | Egy levelet lefuttat egy szabályon (CSV írás nélkül) |
+| `compare --dir <mappa> --modes local,claude_cli` | Módok összehasonlítása ismert eredményű leveleken (`TELEPITES.md`, 7. pont) |
+| `export-prompts <fajl>` / `import-prompts <fajl>` | Promptcsomag mentése / betöltése |
 | `benchmark <szabaly>` | Megméri a feldolgozási időt a mintaleveleken |
 | `addon-status` | A Thunderbird bővítmény telepítési állapota |
 | `install-addon` / `uninstall-addon` | Bővítmény telepítése / eltávolítása (rendszergazda) |

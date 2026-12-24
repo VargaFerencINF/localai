@@ -1,5 +1,28 @@
 # EfMailAgent kiadási megjegyzések
 
+## 1.4.0 (2026-12-24)
+
+**Frissítés után:** az új előrendelés szabályt neked kell betölteni: **Szabályok** › **Gyári szabály betöltése** (előtte
+mentés készül). Az oszlopai mások, ezért a sorok új, `_v2` végű CSV fájlba kerülnek. Részletek: `TELEPITES.md`.
+
+### Újdonságok
+
+- **Választható AI-szolgáltató:** helyi modell, Claude előfizetéssel (Claude Code) vagy Claude API-kulccsal. A két
+  Claude-módnál a levelek az Anthropichoz kerülnek. Az API-kulcs titkosítva tárolódik, havi költségplafon állítható.
+- **Kapcsolat tesztelése** beépített próbalevéllel, eredménnyel és válaszidővel.
+- **Tartalék szolgáltató**, alapból kikapcsolva. A fizetős API tartaléknak nem választható.
+- **Cikktörzs és partnertörzs:** a program kikeresi a cikkszámot és a partnerkódot; a nem egyértelmű tétel ellenőrzendő,
+  a lehetséges cikkekkel és az okkal.
+- **Promptcsomag** mentése, betöltése és visszaállítása, új kiadás nélkül.
+- **Összehasonlító parancs** (`compare`): pontosság, idő és költség módonként.
+- **Új kinézet**, öt választható színstílussal a programban és a Thunderbird-bővítményben.
+
+### Mi nincs még kipróbálva
+
+- A Claude API mód érvényes kulccsal, és az új prompt helyi modellel.
+- Az előfizetéses mód Windows-szolgáltatásként, valódi belépéssel.
+- Az új kinézet valódi Thunderbirdben.
+
 ## 1.3.0 (2026-11-26)
 
 ### Újdonságok

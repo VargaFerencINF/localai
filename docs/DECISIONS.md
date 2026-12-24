@@ -893,3 +893,8 @@ Scoring: rows are paired with the expected items mostly by wording, with the cod
 expected empty code (ambiguous letter) is right when the code is empty. A letter without a usable answer counts all its
 items as missing. "Észrevétlen hiba" (wrong with status ok, or missing, or extra) is the number to watch.
 The report is one HTML file in `<data dir>/meresek`; it quotes lines of the letters, so it must not get into git.
+
+### D-1217 Built-in rule after an upgrade
+An upgrade never overwrites the rules folder, so an existing installation would keep the old rule without matching.
+"Gyári szabály betöltése" installs the embedded rules through the prompt package code (preview, check, backup); the
+on/off switch and the CSV file name stay, the subject keywords and skills are replaced. The new columns go to a `_v2` file.

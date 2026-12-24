@@ -467,6 +467,12 @@ try {
     await shot(page, '07-szabalyok');
   });
 
+  await check('gyári szabály betöltése: előnézet mutatja a változást vagy az egyezést, magától nem ír', async () => {
+    await go(page, '#/szabalyok');
+    await page.click('#prompt-package button:has-text("Gyári szabály betöltése")');
+    await until(async () => /Betöltés előtt: gyári szabály/.test(await page.textContent('#prompt-package')), 'nincs előnézet');
+    await page.click('#prompt-package button:has-text("Mégse")');
+  });
   await check('Promptcsomag: mentés fájlba, módosított csomag előnézete, betöltés, majd visszaállítás', async () => {
     await go(page, '#/szabalyok');
     const [download] = await Promise.all([page.waitForEvent('download'), page.click('#prompt-package button:has-text("Mentés fájlba")')]);

@@ -325,6 +325,8 @@ public static partial class AdminEndpoints
             return Results.Ok(packages.Import(buffer.ToArray(), apply == true));
         });
 
+        api.MapPost("/prompt-package/built-in", (bool? apply, PromptPackageService packages) => Results.Ok(packages.InstallBuiltIn(apply == true)));
+
         api.MapGet("/prompt-package/backups", (PromptPackageService packages) => Results.Ok(packages.Backups()));
 
         api.MapPost("/prompt-package/backups/{name}/restore", (string name, PromptPackageService packages) => Results.Ok(packages.Restore(name)));

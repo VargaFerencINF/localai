@@ -47,6 +47,8 @@ Source: "{#DistDir}\EfMailAgent.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#DistDir}\efmailagent.xpi"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#RepoDir}\samples\rules\*"; DestDir: "{app}\samples\rules"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#RepoDir}\samples\emails\*"; DestDir: "{app}\samples\emails"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#RepoDir}\samples\generated\*"; DestDir: "{app}\samples\generated"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#RepoDir}\TELEPITES.md"; DestDir: "{app}"; Flags: ignoreversion
 #if FileExists(RepoDir + "\docs\USER_GUIDE_HU.md")
 Source: "{#RepoDir}\docs\USER_GUIDE_HU.md"; DestDir: "{app}"; Flags: ignoreversion
 #endif

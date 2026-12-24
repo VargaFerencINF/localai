@@ -108,6 +108,36 @@ public sealed partial class PromptPackageService(RuleRepository repository, Effe
         }
     }
 
+    /// <summary>
+    /// The rules that this version of the program brings. An upgrade never touches the rules folder, so this is how an
+    /// existing installation gets the new built-in rule; same checks, preview and backup as for a package.
+    /// </summary>
+    public PackageResult InstallBuiltIn(bool apply)
+    {
+        lock (_lock)
+        {
+            repository.Reload();
+            var files = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            var folder = Path.Combine(Path.GetTempPath(), "efmailagent-builtin-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                EmbeddedSamples.ExtractTo("rules", folder);
+                foreach (var file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
+                    files[Path.GetRelativePath(folder, file).Replace('\\', '/')] = Normalize(File.ReadAllText(file));
+            }
+            finally
+            {
+                if (Directory.Exists(folder))
+                    Directory.Delete(folder, recursive: true);
+            }
+            var warnings = new List<string>();
+            var result = Install(KeepOperatorSettings(files, warnings), replaceEverything: false, apply, warnings);
+            if (result.Applied)
+                logger.LogInformation("Gyári szabály betöltve: {Changes} fájl változott, mentés: {Backup}", result.Changes.Count, result.Backup);
+            return result with { Note = "A gyári előrendelés szabály és rendszerprompt a mostani helyére kerül, a saját kulcsszavaid és skilljeid is cserélődnek benne. Előtte mentés készül." };
+        }
+    }
+
     public IReadOnlyList<PackageBackup> Backups() =>
         !Directory.Exists(BackupDir) ? [] : Directory.EnumerateFiles(BackupDir, "*" + BackupSuffix)
             .Select(Path.GetFileNameWithoutExtension).OfType<string>().Where(n => BackupName().IsMatch(n))

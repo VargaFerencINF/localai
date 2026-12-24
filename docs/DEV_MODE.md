@@ -1,5 +1,7 @@
 # DEV_MODE: development without local AI, Thunderbird and Windows
 
+> Real AI calls while developing: one or two letters are enough. Do not run whole sample sets against a real provider.
+
 > Binding for every step. Place this file at `docs/DEV_MODE.md`.
 > The sandbox is Linux, has no GPU, no Ollama, no Thunderbird, no Inno Setup and no Windows.
 > **Never try to install a local LLM, Thunderbird, Wine or Inno Setup in the sandbox.**

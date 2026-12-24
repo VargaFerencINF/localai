@@ -1,6 +1,6 @@
 # EfMailAgent
 
-Turns free-text pre-order emails into structured CSV rows with a **local** LLM. Two parts run on the same Windows
+Turns free-text pre-order emails into structured CSV rows with a local LLM or Claude (subscription or API key, see `TELEPITES.md`). Two parts run on the same Windows
 server:
 
 - **EfMailAgent.exe** (`src/EfMailAgent`): .NET 10 Windows Service + CLI + localhost HTTP API + embedded admin UI. Owns
@@ -21,7 +21,7 @@ is the step log, and `docs/USER_GUIDE_HU.md` is the operator manual (Hungarian).
                                                                     worker (one LLM call at a time)
                                                                        |  JSON constrained by a JSON Schema
                                                                        v
-                                                                    Ollama / LM Studio (local)
+                                                                    Ollama / LM Studio (local), Claude Code or Claude API
                                                                        |
                                                                     CSV (UTF-8 BOM, ';', CRLF) in output\
 ```

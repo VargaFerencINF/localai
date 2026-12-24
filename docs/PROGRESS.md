@@ -443,4 +443,7 @@
 
 ## AI providers, step 8: comparison (2026-12-23)
 - `compare` command and HTML report; 686 C# tests. Scoring checked with perfect answers (100%) and with deliberately spoiled ones.
-- OPEN: the run on the 40 letters with a real provider waits for the user's confirmation; claude_api also needs a key, the local model the user's machine.
+- The user declined a 40-letter run as wasteful; 2 letters (28, 35) with the real Claude: both perfect, 6.6 s on average. claude_api and local not measured.
+
+## AI providers, step 9: guide and release 1.4.0 (2026-12-24)
+- `TELEPITES.md`, user guide update, built-in rule button, version 1.4.0.
