@@ -5,13 +5,13 @@
 @font-face { font-family: A; font-weight: 200 800; src: url(../../addon/ui/atkinson-latin-ext.woff2); unicode-range: U+0100-02BA, U+1E00-1EFF; }
 @font-face { font-family: A; font-weight: 200 800; src: url(../../addon/ui/atkinson-latin.woff2); unicode-range: U+0000-00FF, U+2000-206F; }
 * { box-sizing: border-box; margin: 0; }
-body { width: 1600px; height: 470px; position: relative; overflow: hidden; background: #dfeaea; font-family: A, sans-serif; color: #fff; }
+body { width: 1600px; height: 410px; position: relative; overflow: hidden; background: #dfeaea; font-family: A, sans-serif; color: #fff; }
 svg { position: absolute; left: 0; top: 0; }
 .steps { position: absolute; left: 60px; right: 60px; top: 196px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 52px; }
 h2 { font-size: 34px; line-height: 1.12; font-weight: 750; letter-spacing: -.5px; margin-bottom: 10px; }
 p { font-size: 26px; line-height: 1.36; color: #d3e4e7; }
 </style></head><body>
-<svg id="s" width="1600" height="470" fill="none"></svg>
+<svg id="s" width="1600" height="410" fill="none"></svg>
 <div class="steps">
 <div><h2>Megjön a levél</h2><p>A Thunderbird-bővítmény a tárgy alapján ismeri fel a rendelést.</p></div>
 <div><h2>Az AI kiolvassa</h2><p>Partner, cikk, mennyiség, ár, határidő. Nem talál ki semmit.</p></div>
@@ -21,7 +21,7 @@ p { font-size: 26px; line-height: 1.36; color: #d3e4e7; }
 <script>
 document.fonts.ready.then(() => {
   const y = 142;
-  let out = `<path fill="#0f3d4c" d="M0 ${y} q50 -9 100 0 ${'t100 0 '.repeat(16)} V470 H0Z"/>`;
+  let out = `<path fill="#0f3d4c" d="M0 ${y} q50 -9 100 0 ${'t100 0 '.repeat(16)} V410 H0Z"/>`;
   document.querySelectorAll('.steps > div').forEach((e) => {
     const x = e.getBoundingClientRect().left + 22;
     out += `<g><path stroke="#c8401f" stroke-width="5" stroke-linecap="round" d="M${x} ${y - 86} V${y - 38}"/><path fill="#c8401f" d="M${x - 18} ${y} c0 -23 8 -38 18 -38 s18 15 18 38z"/>

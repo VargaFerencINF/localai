@@ -7,7 +7,7 @@ const path = (name) => new URL(`../docs/${name}`, import.meta.url);
 const browser = await chromium.launch();
 for (const [source, target, width, height] of [
   ['kepek/borito.html', 'kepek/borito.png', 1600, 800],
-  ['kepek/utvonal.html', 'kepek/utvonal.png', 1600, 470],
+  ['kepek/utvonal.html', 'kepek/utvonal.png', 1600, 410],
   ['kepek/gomb.html', 'kepek/gomb.png', 400, 64],
   ['bemutato/folyamat.html', 'bemutato/EfMailAgent-folyamat.png', 1920, 1080],
 ]) {

@@ -1,4 +1,4 @@
-<h1><img src="docs/kepek/borito.png" alt="EfMailAgent: a szabadon megírt rendelésből ellenőrizhető táblázat lesz"></h1>
+<img src="docs/kepek/borito.png" alt="EfMailAgent: a szabadon megírt rendelésből ellenőrizhető táblázat lesz">
 
 A vevők e-mailben, a saját szavaikkal rendelnek. Az EfMailAgent kiolvassa a levelekből a tételeket, kikeresi hozzájuk a
 cikkszámot, és Excelben megnyitható táblázatba írja őket. Begépelni nem kell, csak a kérdéses sorokat átnézni.
