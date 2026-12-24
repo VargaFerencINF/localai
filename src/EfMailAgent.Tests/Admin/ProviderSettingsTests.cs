@@ -41,7 +41,7 @@ public class ProviderSettingsTests
         Assert.Equal("helyi-modell", loaded.Llm.Model);
 
         // A client that knows nothing about the new parts must not reset them.
-        foreach (var name in new[] { "fallback", "localProvider", "claudeCli", "claudeApi" })
+        foreach (var name in new[] { "fallback", "localProvider", "claudeCli", "claudeApi", "zaiApi", "alibabaApi" })
             llm.Remove(name);
         Assert.Equal(200, (await admin.JsonAsync(HttpMethod.Put, "/admin/api/settings", settings)).Status);
         Assert.Equal(("local", "claude-uj-modell"), (live.Fallback, live.ClaudeApi.Model));
@@ -64,17 +64,17 @@ public class ProviderSettingsTests
         await using var api = await ApiFixture.StartAsync();
         var admin = new AdminTestClient(api);
         await admin.LoginAsync();
-        Assert.Equal(422, (await admin.JsonAsync(HttpMethod.Put, "/admin/api/llm/claude-key", new { key = "valami" })).Status);
-        var (status, saved) = await admin.JsonAsync(HttpMethod.Put, "/admin/api/llm/claude-key", new { key = $"  {Key}\n" });
+        Assert.Equal(422, (await admin.JsonAsync(HttpMethod.Put, "/admin/api/llm/keys/claude_api", new { key = "valami" })).Status);
+        var (status, saved) = await admin.JsonAsync(HttpMethod.Put, "/admin/api/llm/keys/claude_api", new { key = $"  {Key}\n" });
         Assert.Equal((200, "WXYZ"), (status, saved!["keyTail"]!.GetValue<string>()));
 
         var state = await admin.GetJsonAsync("/admin/api/llm/status");
-        Assert.Equal("WXYZ", state["claudeApi"]!["keyTail"]!.GetValue<string>());
+        Assert.Equal("WXYZ", state["apis"]!["claude_api"]!["keyTail"]!.GetValue<string>());
         foreach (var text in new[] { state.ToJsonString(), (await admin.GetJsonAsync("/admin/api/settings")).ToJsonString(), File.Exists(api.Settings.SettingsFile) ? File.ReadAllText(api.Settings.SettingsFile) : "" })
             Assert.DoesNotContain("titkos-teszt", text);
 
-        Assert.Equal(200, (await admin.JsonAsync(HttpMethod.Delete, "/admin/api/llm/claude-key")).Status);
-        Assert.False((await admin.GetJsonAsync("/admin/api/llm/status"))["claudeApi"]!["keyStored"]!.GetValue<bool>());
+        Assert.Equal(200, (await admin.JsonAsync(HttpMethod.Delete, "/admin/api/llm/keys/claude_api")).Status);
+        Assert.False((await admin.GetJsonAsync("/admin/api/llm/status"))["apis"]!["claude_api"]!["keyStored"]!.GetValue<bool>());
         Assert.Equal(401, (int)(await admin.SendAsync(HttpMethod.Get, "/admin/api/llm/status", withCookie: false)).StatusCode);
     }
 

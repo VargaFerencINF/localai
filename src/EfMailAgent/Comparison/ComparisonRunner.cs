@@ -66,8 +66,8 @@ public sealed class ComparisonRunner(EffectiveSettings settings, RuleRepository 
         {
             if (provider == LlmProviders.ClaudeCli)
                 copy.Llm.ClaudeCli.Model = model;
-            else if (provider == LlmProviders.ClaudeApi)
-                copy.Llm.ClaudeApi.Model = model;
+            else if (copy.Llm.PaidApi(provider) is { } api)
+                api.Model = model;
             else
                 copy.Llm.Model = model;
         }
@@ -77,7 +77,7 @@ public sealed class ComparisonRunner(EffectiveSettings settings, RuleRepository 
     /// <summary>Order of magnitude only: about 2.5 characters per token in, and the answer grows with the number of items.</summary>
     public decimal? EstimateCost(Rule rule, EffectiveSettings mode, IReadOnlyList<SampleLetter> letters)
     {
-        if (mode.Settings.Llm.ClaudeApi.PriceOf(mode.Settings.Llm.ModelFor(rule.Llm.Model)) is not { } price)
+        if (mode.Settings.Llm.PaidApi(mode.Settings.Llm.Provider)?.PriceOf(mode.Settings.Llm.ModelFor(rule.Llm.Model)) is not { } price)
             return null;
         var input = letters.Sum(l => PromptBuilder.Build(rule, rules.Current.BaseSystemPrompt, Input(l), DateTimeOffset.Now, timeZone).Messages.Sum(m => m.Content.Length)) / 2.5m;
         var output = letters.Sum(l => 700m + 300m * l.ItemCount);

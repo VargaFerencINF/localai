@@ -27,19 +27,27 @@ public static class SettingsValidator
             errors.Add($"Llm.Fallback ismeretlen: '{s.Llm.Fallback}' (megengedett: üres, {LlmFallbacks.Local}, {LlmFallbacks.ClaudeCli}).");
         if (s.Llm.LocalProvider is not (LlmProviders.Ollama or LlmProviders.OpenAiCompatible))
             errors.Add($"Llm.LocalProvider ismeretlen: '{s.Llm.LocalProvider}'.");
-        var api = s.Llm.ClaudeApi;
-        if (s.Llm.Provider == LlmProviders.ClaudeApi && string.IsNullOrWhiteSpace(api.Model))
-            errors.Add("Llm.ClaudeApi.Model megadása kötelező a 'claude_api' szolgáltatónál.");
-        if (api.MaxOutputTokens is < 1000 or > 128000)
-            errors.Add($"Llm.ClaudeApi.MaxOutputTokens érvénytelen: {api.MaxOutputTokens} (1000 és 128000 közötti szám kell).");
-        if (api.QuickRetries is < 0 or > 10)
-            errors.Add($"Llm.ClaudeApi.QuickRetries érvénytelen: {api.QuickRetries} (0 és 10 közötti szám kell).");
-        if (api.MonthlyBudgetUsd < 0)
-            errors.Add("Llm.ClaudeApi.MonthlyBudgetUsd nem lehet negatív.");
-        if (api.Prices.Any(p => p.Value is null || p.Value.Input < 0 || p.Value.Output < 0))
-            errors.Add("Llm.ClaudeApi.Prices: az egységár nem lehet üres vagy negatív.");
-        else if (s.Llm.Provider == LlmProviders.ClaudeApi && api.MonthlyBudgetUsd > 0 && api.PriceOf(api.Model) is null)
-            errors.Add($"A havi költségplafonhoz egységár kell ehhez a modellhez: '{api.Model}' (Llm.ClaudeApi.Prices).");
+        if (s.Llm.ClaudeApi.QuickRetries is < 0 or > 10)
+            errors.Add($"Llm.ClaudeApi.QuickRetries érvénytelen: {s.Llm.ClaudeApi.QuickRetries} (0 és 10 közötti szám kell).");
+        foreach (var (provider, name) in new[] { (LlmProviders.ClaudeApi, "ClaudeApi"), (LlmProviders.ZaiApi, "ZaiApi"), (LlmProviders.AlibabaApi, "AlibabaApi") })
+        {
+            var api = s.Llm.PaidApi(provider)!;
+            var active = s.Llm.Provider == provider;
+            if (active && string.IsNullOrWhiteSpace(api.Model))
+                errors.Add($"Llm.{name}.Model megadása kötelező a '{provider}' szolgáltatónál.");
+            if (api.MaxOutputTokens is < 1000 or > 128000)
+                errors.Add($"Llm.{name}.MaxOutputTokens érvénytelen: {api.MaxOutputTokens} (1000 és 128000 közötti szám kell).");
+            if (api.MonthlyBudgetUsd < 0)
+                errors.Add($"Llm.{name}.MonthlyBudgetUsd nem lehet negatív.");
+            if (api.Prices.Any(p => p.Value is null || p.Value.Input < 0 || p.Value.Output < 0))
+                errors.Add($"Llm.{name}.Prices: az egységár nem lehet üres vagy negatív.");
+            else if (active && api.MonthlyBudgetUsd > 0 && api.PriceOf(api.Model) is null)
+                errors.Add($"A havi költségplafonhoz egységár kell ehhez a modellhez: '{api.Model}' (Llm.{name}.Prices).");
+            // The key and the letters go to this address, so it must be encrypted (plain http only on this machine).
+            if (api is CloudApiSettings cloud && !(Uri.TryCreate(cloud.BaseUrl, UriKind.Absolute, out var url) && url.UserInfo.Length == 0
+                                                   && (url.Scheme == Uri.UriSchemeHttps || url is { Scheme: "http", IsLoopback: true })))
+                errors.Add($"Llm.{name}.BaseUrl érvénytelen: '{cloud.BaseUrl}' (https:// kezdetű cím kell).");
+        }
         if (s.Llm.NumCtx < 0)
             errors.Add($"Llm.NumCtx nem lehet negatív: {s.Llm.NumCtx}.");
         if (s.Llm.Provider == LlmProviders.Mock && string.IsNullOrWhiteSpace(s.Llm.MockDir))

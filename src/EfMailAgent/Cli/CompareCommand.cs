@@ -25,7 +25,7 @@ public static class CompareCommand
     public static void Add(RootCommand root, Option<string?> dataDirOption, TextWriter output, TextWriter error)
     {
         var dir = new Option<string>("--dir") { Description = "A levelek mappája: .eml, mellette azonos nevű .json az elvárt eredménnyel, és torzs\\cikkek.csv, torzs\\partnerek.csv.", HelpName = "mappa", Required = true };
-        var modes = new Option<string?>("--modes") { Description = "Vesszővel: local, claude_cli, claude_api, mock. Modell is megadható: claude_cli:claude-sonnet-5-6. Alapból a beállított mód.", HelpName = "módok" };
+        var modes = new Option<string?>("--modes") { Description = "Vesszővel: local, claude_cli, claude_api, zai_api, alibaba_api, mock. Modell is megadható: claude_cli:claude-sonnet-5-6. Alapból a beállított mód.", HelpName = "módok" };
         var only = new Option<string?>("--only") { Description = "Csak ezek a levelek, a nevük elejével, vesszővel (pl. 01,14,23).", HelpName = "nevek" };
         var ruleId = new Option<string>("--rule") { Description = "A szabály azonosítója (alapból eloreendeles).", HelpName = "szabály", DefaultValueFactory = _ => "eloreendeles" };
         var report = new Option<string?>("--out") { Description = "A riport fájlja (.html). Alapból az adatmappa meresek mappájába kerül.", HelpName = "fájl" };
@@ -101,7 +101,7 @@ public static class CompareCommand
             var parts = text.Split(':', 2); // a local model name has its own colon: local:qwen3.5:9b
             var name = parts[0] == "local" ? llm.LocalProvider : parts[0];
             if (!LlmProviders.All.Contains(name))
-                return Fail($"Ismeretlen mód: '{parts[0]}'. Választható: local, claude_cli, claude_api, mock.");
+                return Fail($"Ismeretlen mód: '{parts[0]}'. Választható: local, claude_cli, claude_api, zai_api, alibaba_api, mock.");
             var settings = runner.For(name, parts.Length > 1 ? parts[1] : null);
             var client = createClient(settings);
             var health = await client.CheckHealthAsync(cancellationToken);
@@ -163,7 +163,7 @@ public static class CompareCommand
             var note = client.Provider switch
             {
                 LlmProviders.ClaudeCli => "az előfizetés keretéből, a levelek az Anthropichoz kerülnek",
-                LlmProviders.ClaudeApi => "FIZETŐS, a levelek az Anthropichoz kerülnek, " + (runner.EstimateCost(rule, settings, letters) is { } cost
+                var p when LlmProviders.PaidApis.Contains(p) => $"FIZETŐS, a levelek ide kerülnek: {(p == LlmProviders.ClaudeApi ? "Anthropic" : LlmProviders.CloudName(p))}, " + (runner.EstimateCost(rule, settings, letters) is { } cost
                     ? $"becsült költség nagyságrendileg {cost.ToString("0.000", CultureInfo.GetCultureInfo("hu-HU"))} USD" : "a modell ára nincs beállítva, a költség nem becsülhető"),
                 _ => "ezen a gépen fut",
             };

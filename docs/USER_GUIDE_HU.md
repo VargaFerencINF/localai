@@ -17,9 +17,9 @@ A rendszer két részből áll, mindkettő ugyanazon a Windows szerveren fut:
 | **EfMailAgent szolgáltatás** (Windows szolgáltatás) | Tárolja a szabályokat, sorba állítja a leveleket, egyenként elküldi őket a beállított mesterséges intelligenciának (AI), ellenőrzi a választ, és megírja a CSV fájlt. Van egy admin felülete a böngészőben. |
 | **EfMailAgent Thunderbird bővítmény** | Figyeli a beérkező leveleket. Ha a tárgy illik egy szabályra, beküldi a levelet a szolgáltatásnak, és címkével jelzi az állapotát. |
 
-Az AI háromféle lehet, a **Beállítások** oldalon választható: **helyi modell** (Ollama vagy LM Studio), **Claude
-előfizetéssel** vagy **Claude API-kulccsal**. **Helyi modellnél a levelek tartalma nem hagyja el a céget. A két
-Claude-módnál a levelek az Anthropichoz kerülnek.** A beállításuk leírása: `TELEPITES.md`.
+Az AI többféle lehet, a **Beállítások** oldalon választható: **helyi modell** (Ollama vagy LM Studio), **Claude
+előfizetéssel**, **Claude API-kulccsal** vagy **más felhős AI-val** (Alibaba Qwen, Z.AI GLM). **Helyi modellnél a levelek tartalma nem hagyja el a céget. A
+többinél a levelek a választott szolgáltatóhoz kerülnek.** A beállításuk leírása: `TELEPITES.md`.
 
 ```
  továbbított levél -> Thunderbird + bővítmény -> EfMailAgent szolgáltatás -> AI

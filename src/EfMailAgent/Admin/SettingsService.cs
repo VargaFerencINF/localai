@@ -7,12 +7,16 @@ using EfMailAgent.Configuration;
 namespace EfMailAgent.Admin;
 
 public sealed record LlmSettingsDto(string Provider, string BaseUrl, string Model, int TimeoutSeconds, double Temperature, int NumCtx,
-    bool Think, string MockDir, int MockDelayMs, string? Fallback = null, string? LocalProvider = null, ClaudeCliDto? ClaudeCli = null, ClaudeApiDto? ClaudeApi = null);
+    bool Think, string MockDir, int MockDelayMs, string? Fallback = null, string? LocalProvider = null, ClaudeCliDto? ClaudeCli = null, PaidApiDto? ClaudeApi = null,
+    PaidApiDto? ZaiApi = null, PaidApiDto? AlibabaApi = null);
 
 public sealed record ClaudeCliDto(string Path, string Model, bool AllowExtraUsage);
 
 /// <summary>Input and output price belong to Model (USD per million tokens); null: no price known.</summary>
-public sealed record ClaudeApiDto(string Model, int MaxOutputTokens, decimal MonthlyBudgetUsd, decimal? InputPrice, decimal? OutputPrice);
+public sealed record PaidApiDto(string Model, int MaxOutputTokens, decimal MonthlyBudgetUsd, decimal? InputPrice, decimal? OutputPrice, string? BaseUrl = null)
+{
+    public static PaidApiDto From(PaidApiSettings s) => new(s.Model, s.MaxOutputTokens, s.MonthlyBudgetUsd, s.PriceOf(s.Model)?.Input, s.PriceOf(s.Model)?.Output, (s as CloudApiSettings)?.BaseUrl);
+}
 
 public sealed record CsvSettingsDto(string Delimiter, string DecimalSeparator, string Encoding, int LockRetrySeconds);
 
@@ -40,8 +44,7 @@ public sealed class SettingsService(EffectiveSettings settings, LlmHealthCache h
             new LlmSettingsDto(s.Llm.Provider, s.Llm.BaseUrl, s.Llm.Model, s.Llm.TimeoutSeconds, s.Llm.Temperature, s.Llm.NumCtx, s.Llm.Think,
                 s.Llm.MockDir, s.Llm.MockDelayMs, s.Llm.Fallback, s.Llm.LocalProvider,
                 new ClaudeCliDto(s.Llm.ClaudeCli.Path, s.Llm.ClaudeCli.Model, s.Llm.ClaudeCli.AllowExtraUsage),
-                new ClaudeApiDto(s.Llm.ClaudeApi.Model, s.Llm.ClaudeApi.MaxOutputTokens, s.Llm.ClaudeApi.MonthlyBudgetUsd,
-                    s.Llm.ClaudeApi.PriceOf(s.Llm.ClaudeApi.Model)?.Input, s.Llm.ClaudeApi.PriceOf(s.Llm.ClaudeApi.Model)?.Output)),
+                PaidApiDto.From(s.Llm.ClaudeApi), PaidApiDto.From(s.Llm.ZaiApi), PaidApiDto.From(s.Llm.AlibabaApi)),
             new CsvSettingsDto(s.Csv.Delimiter, s.Csv.DecimalSeparator, s.Csv.Encoding, s.Csv.LockRetrySeconds),
             s.Paths.Output, settings.OutputDir, s.Server.Port,
             token.Length > 8 ? $"{token[..4]}…{token[^4..]}" : "****", s.App.TimeZone, settings.SettingsFile, settings.DataDirectory.Path);
@@ -116,14 +119,22 @@ public sealed class SettingsService(EffectiveSettings settings, LlmHealthCache h
             target.ClaudeCli.Model = (cli.Model ?? "").Trim();
             target.ClaudeCli.AllowExtraUsage = cli.AllowExtraUsage;
         }
-        if (update.ClaudeApi is { } api)
-        {
-            target.ClaudeApi.Model = (api.Model ?? "").Trim();
-            target.ClaudeApi.MaxOutputTokens = api.MaxOutputTokens;
-            target.ClaudeApi.MonthlyBudgetUsd = api.MonthlyBudgetUsd;
-            if (api is { InputPrice: { } input, OutputPrice: { } output } && target.ClaudeApi.Model.Length > 0)
-                target.ClaudeApi.Prices = new(target.ClaudeApi.Prices) { [target.ClaudeApi.Model] = new ModelPrice { Input = input, Output = output } };
-        }
+        ApplyApi(target.ClaudeApi, update.ClaudeApi);
+        ApplyApi(target.ZaiApi, update.ZaiApi);
+        ApplyApi(target.AlibabaApi, update.AlibabaApi);
+    }
+
+    private static void ApplyApi(PaidApiSettings target, PaidApiDto? api)
+    {
+        if (api is null)
+            return;
+        target.Model = (api.Model ?? "").Trim();
+        target.MaxOutputTokens = api.MaxOutputTokens;
+        target.MonthlyBudgetUsd = api.MonthlyBudgetUsd;
+        if (api is { InputPrice: { } input, OutputPrice: { } output } && target.Model.Length > 0)
+            target.Prices = new(target.Prices) { [target.Model] = new ModelPrice { Input = input, Output = output } };
+        if (target is CloudApiSettings cloud && api.BaseUrl is { } url)
+            cloud.BaseUrl = url.Trim().TrimEnd('/');
     }
 
     /// <summary>Rewrites only the edited keys; everything else in the file (token, worker settings, unknown keys) stays.</summary>
@@ -148,6 +159,8 @@ public sealed class SettingsService(EffectiveSettings settings, LlmHealthCache h
         llm["LocalProvider"] = newLlm.LocalProvider;
         llm["ClaudeCli"] = JsonSerializer.SerializeToNode(newLlm.ClaudeCli);
         llm["ClaudeApi"] = JsonSerializer.SerializeToNode(newLlm.ClaudeApi);
+        llm["ZaiApi"] = JsonSerializer.SerializeToNode(newLlm.ZaiApi);
+        llm["AlibabaApi"] = JsonSerializer.SerializeToNode(newLlm.AlibabaApi);
         var csv = Section("Csv");
         csv["Delimiter"] = update.Csv.Delimiter;
         csv["DecimalSeparator"] = update.Csv.DecimalSeparator;

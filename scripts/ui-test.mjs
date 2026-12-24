@@ -598,7 +598,7 @@ try {
   });
 
   await section('8b. Beállítások: AI-szolgáltató');
-  await check('szolgáltatóváltó: mindhárom mód a saját mezőit mutatja', async () => {
+  await check('szolgáltatóváltó: minden mód a saját mezőit mutatja', async () => {
     await go(page, '#/beallitasok');
     await page.waitForSelector('#provider-section .mode-card');
     await until(async () => (await page.textContent('#llm-status')).includes('Várósor'), 'nincs állapot');
@@ -613,16 +613,38 @@ try {
   });
   await check('API-kulcs: rossz kulcsot nem fogad el, a jóból csak az utolsó 4 karakter látszik, törölhető', async () => {
     await page.fill('#set-api-key', 'nem-kulcs');
-    await page.click('#save-key');
+    await page.click('#api-panel .save-key');
     await until(async () => (await page.textContent('#api-panel')).includes('Ez nem Claude API-kulcs'), 'nincs hibaüzenet');
     await page.fill('#set-api-key', 'sk-ant-api03-felulet-teszt-kulcs-WXYZ');
-    await page.click('#save-key');
-    await until(async () => (await page.textContent('#key-state')).includes('…WXYZ'), 'a kulcs vége nem látszik');
+    await page.click('#api-panel .save-key');
+    await until(async () => (await page.textContent('#api-panel .key-state')).includes('…WXYZ'), 'a kulcs vége nem látszik');
     assert((await page.inputValue('#set-api-key')) === '' && !(await page.content()).includes('felulet-teszt'), 'a kulcs a lapon maradt');
     await shot(page, '15-claude-api');
     dialogAnswers.push(true);
     await page.click('#api-panel button:has-text("Kulcs törlése")');
-    await until(async () => (await page.textContent('#key-state')).includes('Még nincs'), 'a kulcs nem törlődött');
+    await until(async () => (await page.textContent('#api-panel .key-state')).includes('Még nincs'), 'a kulcs nem törlődött');
+  });
+  await check('Más felhős AI: Alibaba és Z.AI külön kulccsal, a másik kulcsa megmarad, Claude-kulcsot nem fogad el', async () => {
+    await page.check('input[name="llm-mode"][value="other"]');
+    assert(await page.isVisible('#ali-panel') && !(await page.isVisible('#zai-panel')) && !(await page.isVisible('#api-panel')), 'nem az Alibaba mezői látszanak');
+    await page.fill('#set-ali-key', 'sk-ant-api03-rossz-helyre-masolt-kulcs');
+    await page.click('#ali-panel .save-key');
+    await until(async () => (await page.textContent('#ali-panel')).includes('Ez nem Alibaba Cloud API-kulcs'), 'elfogadta a Claude-kulcsot');
+    await page.fill('#set-ali-key', 'sk-felulet-teszt-alibaba-QWEN');
+    await page.click('#ali-panel .save-key');
+    await until(async () => (await page.textContent('#ali-panel .key-state')).includes('…QWEN'), 'a kulcs vége nem látszik');
+    await shot(page, '15-mas-felhos-ai');
+    await page.selectOption('#set-vendor', 'zai_api');
+    assert(await page.isVisible('#zai-panel') && !(await page.isVisible('#ali-panel')), 'nem a Z.AI mezői látszanak');
+    assert((await page.textContent('#zai-panel .key-state')).includes('Még nincs'), 'a két szolgáltató kulcsa összekeveredett');
+    await page.fill('#set-zai-model', 'glm-4.7-flashx');
+    await page.locator('#set-zai-model').blur();
+    assert((await page.inputValue('#set-zai-input')) === '0.07', 'az ismert modell ára nem töltődött ki');
+    await page.selectOption('#set-vendor', 'alibaba_api');
+    dialogAnswers.push(true);
+    await page.click('#ali-panel button:has-text("Kulcs törlése")');
+    await until(async () => (await page.textContent('#ali-panel .key-state')).includes('Még nincs'), 'a kulcs nem törlődött');
+    await page.check('input[name="llm-mode"][value="claude_api"]');
   });
   await check('„Kapcsolat tesztelése” hiányzó kulcsnál és hiányzó claude.exe-nél: érthető hiba, mentés nélkül', async () => {
     await page.click('#test-llm');

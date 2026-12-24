@@ -39,7 +39,7 @@ public sealed record ModeSummary(ModeRun Run)
     public int OutputTokens => Run.Letters.Sum(l => l.Usage?.OutputTokens ?? 0);
 
     /// <summary>Only the paid API has a price; a subscription or an own machine costs nothing per letter.</summary>
-    public decimal? CostUsd => Run.Provider == LlmProviders.ClaudeApi && Run.Letters.Any(l => l.Usage?.CostUsd is not null) ? Run.Letters.Sum(l => l.Usage?.CostUsd ?? 0) : null;
+    public decimal? CostUsd => LlmProviders.PaidApis.Contains(Run.Provider) && Run.Letters.Any(l => l.Usage?.CostUsd is not null) ? Run.Letters.Sum(l => l.Usage?.CostUsd ?? 0) : null;
 }
 
 /// <summary>One self-contained HTML page. It quotes lines of the letters, so everything is encoded and nothing is loaded.</summary>
@@ -51,6 +51,8 @@ public static class ComparisonReport
     {
         LlmProviders.ClaudeCli => "Claude előfizetéssel",
         LlmProviders.ClaudeApi => "Claude API-kulccsal",
+        LlmProviders.ZaiApi => "Z.AI (GLM)",
+        LlmProviders.AlibabaApi => "Alibaba (Qwen)",
         LlmProviders.Ollama => "Helyi modell (Ollama)",
         LlmProviders.OpenAiCompatible => "Helyi modell (OpenAI-kompatibilis)",
         _ => "Szimuláció (mock)",
@@ -84,7 +86,7 @@ public static class ComparisonReport
     private static string Number(int value) => value.ToString("N0", Hu);
 
     private static string Cost(ModeSummary s) =>
-        s.CostUsd is { } cost ? $"{cost.ToString("0.0000", Hu)} USD" : s.Run.Provider == LlmProviders.ClaudeApi ? "ismeretlen ár" : s.Run.Provider == LlmProviders.ClaudeCli ? "az előfizetés keretéből" : "nincs";
+        s.CostUsd is { } cost ? $"{cost.ToString("0.0000", Hu)} USD" : LlmProviders.PaidApis.Contains(s.Run.Provider) ? "ismeretlen ár" : s.Run.Provider == LlmProviders.ClaudeCli ? "az előfizetés keretéből" : "nincs";
 
     public static string Html(IReadOnlyList<ModeRun> runs, IReadOnlyList<SampleLetter> letters, string folder, DateTime madeAt)
     {

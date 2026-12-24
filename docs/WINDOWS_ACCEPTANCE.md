@@ -216,3 +216,8 @@ Valódi Thunderbirddel, valódi helyi modellel, a v1.0.0 telepítővel.
 
 - [ ] Valódi API-kulccsal egy levél lefut, a költség megjelenik, és nagyságrendileg egyezik a Claude Console adatával.
 - [ ] Hibás kulccsal a sor megáll érthető üzenettel; jó kulcs mentése után folytatja.
+
+## 1.5.0: más felhős AI
+
+- [ ] Alibaba: érvényes kulccsal a Kapcsolat tesztelése jó eredményt ad, a költség nagyságrendileg egyezik a Model Studio adatával.
+- [ ] Z.AI: ugyanez, a z.ai adataival összevetve.

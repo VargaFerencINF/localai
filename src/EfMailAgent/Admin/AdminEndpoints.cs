@@ -27,7 +27,7 @@ public sealed record OllamaDeleteRequest(IReadOnlyList<string>? Models, string? 
 public sealed record SkillRequest(string? FileName, string? Content);
 public sealed record CreateRuleRequest(string? Id, string? Name, string? CopyFrom);
 public sealed record TestRequest(string? RuleId, string? Subject, string? From, string? Body, DateTimeOffset? ReceivedAt);
-public sealed record ClaudeKeyRequest(string? Key);
+public sealed record ApiKeyRequest(string? Key);
 
 public sealed record LlmTestRequest(string? Provider, string? BaseUrl, string? MockDir);
 
@@ -39,6 +39,9 @@ public static partial class AdminEndpoints
 {
     [System.Text.RegularExpressions.GeneratedRegex("^sk-ant-[A-Za-z0-9_-]{20,300}$")]
     private static partial System.Text.RegularExpressions.Regex ClaudeKey();
+
+    [System.Text.RegularExpressions.GeneratedRegex("^(?!sk-ant-)[A-Za-z0-9._-]{16,300}$")]
+    private static partial System.Text.RegularExpressions.Regex OtherKey();
 
     public static IEndpointRouteBuilder MapEfMailAgentAdmin(this IEndpointRouteBuilder app)
     {
@@ -153,7 +156,6 @@ public static partial class AdminEndpoints
         {
             var state = await health.GetAsync(cancellationToken);
             var cli = (llm.Current as Llm.Claude.ClaudeCliClient ?? llm.Fallback as Llm.Claude.ClaudeCliClient)?.Cli.LastStatus;
-            var key = secrets.Read(Security.SecretNames.ClaudeApiKey);
             return Results.Ok(new
             {
                 provider = settings.Settings.Llm.Provider,
@@ -163,7 +165,11 @@ public static partial class AdminEndpoints
                 queueLength = queue.QueueLength(),
                 pause = processor.ActivePause() is { } p ? new { kind = p.Kind.ToString(), p.Message, p.Until } : null,
                 claudeCli = cli is null ? null : new { cli.Usable, cli.Version, cli.LoginExpiresAt, cli.Error, cli.Warning },
-                claudeApi = new { keyTail = key.Tail, keyStored = key.Value is not null, keyError = key.Error, spentUsd = processor.MonthlyCost().Spent, budgetUsd = settings.Settings.Llm.ClaudeApi.MonthlyBudgetUsd },
+                apis = LlmProviders.PaidApis.ToDictionary(p => p, p =>
+                {
+                    var key = secrets.Read(Security.SecretNames.For(p));
+                    return new { keyTail = key.Tail, keyStored = key.Value is not null, keyError = key.Error, spentUsd = processor.MonthlyCost(p).Spent, budgetUsd = settings.Settings.Llm.PaidApi(p)!.MonthlyBudgetUsd };
+                }),
             });
         });
 
@@ -175,31 +181,38 @@ public static partial class AdminEndpoints
         });
 
         // The key travels only in this direction; the UI gets back its last four characters.
-        api.MapPut("/llm/claude-key", (ClaudeKeyRequest request, Security.ISecretStore secrets, ReloadableLlmClient llm, LlmHealthCache health,
+        api.MapPut("/llm/keys/{provider}", (string provider, ApiKeyRequest request, Security.ISecretStore secrets, ReloadableLlmClient llm, LlmHealthCache health,
             ProviderPauseStore pauses, JobQueue queue, ILoggerFactory loggers) =>
         {
+            if (!LlmProviders.PaidApis.Contains(provider))
+                return Results.NotFound(new ErrorResponse($"Ismeretlen szolgáltató: {provider}"));
             var key = request.Key?.Trim() ?? "";
-            if (!ClaudeKey().IsMatch(key))
-                return Results.Json(new ErrorResponse("Ez nem Claude API-kulcs. A kulcs „sk-ant-” kezdetű, és a Claude Console oldalán hozható létre."), statusCode: StatusCodes.Status422UnprocessableEntity);
-            secrets.Save(Security.SecretNames.ClaudeApiKey, key);
-            loggers.CreateLogger("EfMailAgent.Admin").LogInformation("Új Claude API-kulcs mentve.");
-            Changed(llm, health, pauses, queue);
-            return Results.Ok(new { keyTail = secrets.Read(Security.SecretNames.ClaudeApiKey).Tail });
+            var claude = provider == LlmProviders.ClaudeApi;
+            // A Claude key pasted into the wrong field must not be sent to another company, and the other way round.
+            if (claude ? !ClaudeKey().IsMatch(key) : !OtherKey().IsMatch(key))
+                return Results.Json(new ErrorResponse(claude ? "Ez nem Claude API-kulcs. A kulcs „sk-ant-” kezdetű, és a Claude Console oldalán hozható létre."
+                    : $"Ez nem {LlmProviders.CloudName(provider)} API-kulcs. Másold be újra a szolgáltató oldaláról, szóközök nélkül."), statusCode: StatusCodes.Status422UnprocessableEntity);
+            secrets.Save(Security.SecretNames.For(provider), key);
+            loggers.CreateLogger("EfMailAgent.Admin").LogInformation("Új API-kulcs mentve: {Provider}", provider);
+            Changed(provider, llm, health, pauses, queue);
+            return Results.Ok(new { keyTail = secrets.Read(Security.SecretNames.For(provider)).Tail });
         });
 
-        api.MapDelete("/llm/claude-key", (Security.ISecretStore secrets, ReloadableLlmClient llm, LlmHealthCache health, ProviderPauseStore pauses, JobQueue queue, ILoggerFactory loggers) =>
+        api.MapDelete("/llm/keys/{provider}", (string provider, Security.ISecretStore secrets, ReloadableLlmClient llm, LlmHealthCache health, ProviderPauseStore pauses, JobQueue queue, ILoggerFactory loggers) =>
         {
-            secrets.Delete(Security.SecretNames.ClaudeApiKey);
-            loggers.CreateLogger("EfMailAgent.Admin").LogInformation("A Claude API-kulcs törölve.");
-            Changed(llm, health, pauses, queue);
+            if (!LlmProviders.PaidApis.Contains(provider))
+                return Results.NotFound(new ErrorResponse($"Ismeretlen szolgáltató: {provider}"));
+            secrets.Delete(Security.SecretNames.For(provider));
+            loggers.CreateLogger("EfMailAgent.Admin").LogInformation("API-kulcs törölve: {Provider}", provider);
+            Changed(provider, llm, health, pauses, queue);
             return Results.Ok(new { deleted = true });
         });
 
-        static void Changed(ReloadableLlmClient llm, LlmHealthCache health, ProviderPauseStore pauses, JobQueue queue)
+        static void Changed(string provider, ReloadableLlmClient llm, LlmHealthCache health, ProviderPauseStore pauses, JobQueue queue)
         {
             llm.Reset();
             health.Invalidate();
-            pauses.Clear(LlmProviders.ClaudeApi);
+            pauses.Clear(provider);
             queue.Wake();
         }
 

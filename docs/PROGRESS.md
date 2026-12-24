@@ -447,3 +447,6 @@
 
 ## AI providers, step 9: guide and release 1.4.0 (2026-12-24)
 - `TELEPITES.md`, user guide update, built-in rule button, version 1.4.0.
+
+## 1.5.0: Z.AI and Alibaba (2026-12-24)
+- New paid providers, settings page, docs. 711 C# tests, 61 UI checks. Not tried with a valid key yet.

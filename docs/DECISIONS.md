@@ -898,3 +898,15 @@ The report is one HTML file in `<data dir>/meresek`; it quotes lines of the lett
 An upgrade never overwrites the rules folder, so an existing installation would keep the old rule without matching.
 "Gyári szabály betöltése" installs the embedded rules through the prompt package code (preview, check, backup); the
 on/off switch and the CSV file name stay, the subject keywords and skills are replaced. The new columns go to a `_v2` file.
+
+### D-1218 Other paid APIs: Z.AI and Alibaba
+`zai_api` and `alibaba_api` share `CloudApiClient` (OpenAI chat format). Each has its own key, address, model, prices and
+monthly limit, so switching loses nothing; none of them can be the substitute. A third one needs a settings section, a
+secret name and a UI entry.
+- Z.AI promises valid JSON only: the schema goes into the system prompt. Alibaba enforces the schema; if a model refuses
+  it, the same fallback is used. The answer is validated and repaired as with every provider.
+- Thinking is billed as output: off for Qwen and GLM below 5.3; from GLM-5.3 it cannot be switched off, so the lowest level.
+- Cost is an upper estimate: cached input counts at full price. Qwen3.7-Flash is dearer above 32,000 input tokens; our
+  letters are limited to 20,000 characters, so that tier is not modelled.
+- The address must be https; a Claude key is refused in these fields.
+Checked against the real servers only with a wrong key.

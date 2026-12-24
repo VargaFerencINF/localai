@@ -1,5 +1,16 @@
 # EfMailAgent kiadási megjegyzések
 
+## 1.5.0 (2026-12-24)
+
+- **Új AI-mód: „Más felhős AI”.** Az **Alibaba (Qwen)** és a **Z.AI (GLM)** API-ja saját kulccsal beköthető, és bármikor
+  át lehet váltani köztük. A kulcsok külön, titkosítva tárolódnak, és mindkettőnek saját havi költségplafonja van.
+- Az ismert modellek ára magától kitöltődik; a program a gondolkodást kikapcsolja vagy a legkisebbre veszi, hogy ne
+  növelje a költséget.
+- A fizetős API-k egyike sem választható tartaléknak, a program magától nem vált rájuk.
+
+**Még nincs kipróbálva:** a két új szolgáltató érvényes kulccsal, valódi levéllel. A levelek hozzájuk kerülnek, az EU-n
+kívülre is; használat előtt nézd meg az adatkezelési feltételeiket.
+
 ## 1.4.0 (2026-12-24)
 
 **Frissítés után:** az új előrendelés szabályt neked kell betölteni: **Szabályok** › **Gyári szabály betöltése** (előtte

@@ -4,8 +4,14 @@
 
 const STATUS_LABELS = { queued: 'sorban', processing: 'feldolgozás alatt', done: 'kész', needs_review: 'ellenőrzendő', failed: 'hiba' };
 const ROW_STATUS_LABELS = { ok: 'rendben', ellenorzendo: 'ellenőrzendő' };
-const PROVIDERS = { ollama: 'Helyi modell (Ollama)', openai_compatible: 'Helyi modell (OpenAI-kompatibilis)', claude_cli: 'Claude előfizetéssel', claude_api: 'Claude API-kulccsal', mock: 'Szimuláció (mock)' };
+const PROVIDERS = { ollama: 'Helyi modell (Ollama)', openai_compatible: 'Helyi modell (OpenAI-kompatibilis)', claude_cli: 'Claude előfizetéssel', claude_api: 'Claude API-kulccsal', zai_api: 'Z.AI (GLM)', alibaba_api: 'Alibaba Cloud (Qwen)', mock: 'Szimuláció (mock)' };
 const CLAUDE_MODELS = [['claude-haiku-5-5', 'gyors, a legolcsóbb'], ['claude-sonnet-5-6', 'erősebb, drágább'], ['claude-opus-5-6', 'a legerősebb, a legdrágább']];
+// Suggested models of the paid APIs with USD prices per million tokens (input, output), 2026-12.
+const API_MODELS = {
+  claude_api: [['claude-haiku-5-5', 0.1, 0.5, 'gyors, a legolcsóbb'], ['claude-sonnet-5-6', 2, 10, 'erősebb, drágább'], ['claude-opus-5-6', 4, 20, 'a legerősebb, a legdrágább']],
+  zai_api: [['glm-5.3-flash', 0.15, 0.5, 'a jelenlegi kis modell'], ['glm-4.7-flashx', 0.07, 0.4, 'régebbi, olcsóbb'], ['glm-4.7-flash', 0, 0, 'régebbi, ingyenes']],
+  alibaba_api: [['qwen3.7-flash', 0.03, 0.13, 'a legolcsóbb'], ['qwen3.8-flash', 0.15, 0.47, 'újabb, erősebb']],
+};
 const FILE_KINDS = { rule: 'szabály', prompt: 'prompt', skill: 'skill', base: 'rendszerprompt', other: 'egyéb' };
 
 // ---------- helpers ----------
@@ -743,7 +749,7 @@ async function renderSettings(container) {
 
   const provider = el('select', { id: 'set-provider' },
     el('option', { value: 'ollama', text: 'Ollama' }), el('option', { value: 'openai_compatible', text: 'OpenAI-kompatibilis (LM Studio, llama.cpp)' }), el('option', { value: 'mock', text: 'Mock (fejlesztői szimuláció)' }));
-  provider.value = s.llm.provider.startsWith('claude_') ? s.llm.localProvider : s.llm.provider;
+  provider.value = s.llm.provider.startsWith('claude_') || s.llm.provider in API_MODELS ? s.llm.localProvider : s.llm.provider;
   const baseUrl = input('set-baseurl', s.llm.baseUrl, { type: 'url' });
   const model = input('set-model', s.llm.model, { list: 'model-list', placeholder: 'pl. qwen3.5:9b' });
   const modelList = el('datalist', { id: 'model-list' });
@@ -774,23 +780,77 @@ async function renderSettings(container) {
   const cliPath = input('set-cli-path', s.llm.claudeCli.path, { placeholder: 'üresen: a program megkeresi' });
   const cliModel = input('set-cli-model', s.llm.claudeCli.model, { list: 'claude-models' });
   const cliExtra = el('input', { id: 'set-cli-extra', type: 'checkbox', checked: s.llm.claudeCli.allowExtraUsage });
-  const apiModel = input('set-api-model', s.llm.claudeApi.model, { list: 'claude-models' });
-  const apiBudget = input('set-api-budget', s.llm.claudeApi.monthlyBudgetUsd, { type: 'number', min: 0, step: 1 });
-  const apiInput = input('set-api-input', s.llm.claudeApi.inputPrice, { type: 'number', min: 0, step: 0.01 });
-  const apiOutput = input('set-api-output', s.llm.claudeApi.outputPrice, { type: 'number', min: 0, step: 0.01 });
-  const apiMax = input('set-api-max', s.llm.claudeApi.maxOutputTokens, { type: 'number', min: 1000, max: 128000, step: 1000 });
   const claudeModels = el('datalist', { id: 'claude-models' }, CLAUDE_MODELS.map(([id, text]) => el('option', { value: id, text })));
-  // The price belongs to the model: after a change it has to be entered (or looked up) again.
-  apiModel.addEventListener('change', () => { if (apiModel.value.trim() !== s.llm.claudeApi.model) { apiInput.value = ''; apiOutput.value = ''; } });
+  /** Key, model, prices and limit of one paid API. Ids start with "set-<prefix>-". */
+  function paidApi(providerId, prefix, stored, { keyLabel, placeholder, address, notes = [] }) {
+    const id = (name) => `set-${prefix}-${name}`;
+    const models = API_MODELS[providerId];
+    const list = el('datalist', { id: `${prefix}-models` }, models.map(([name, , , text]) => el('option', { value: name, text })));
+    const modelInput = input(id('model'), stored.model, { list: list.id });
+    const url = address ? input(id('url'), stored.baseUrl, { type: 'url' }) : null;
+    const budget = input(id('budget'), stored.monthlyBudgetUsd, { type: 'number', min: 0, step: 1 });
+    const inputPrice = input(id('input'), stored.inputPrice, { type: 'number', min: 0, step: 0.01 });
+    const outputPrice = input(id('output'), stored.outputPrice, { type: 'number', min: 0, step: 0.01 });
+    const max = input(id('max'), stored.maxOutputTokens, { type: 'number', min: 1000, max: 128000, step: 1000 });
+    // The price belongs to the model: known ones are filled in, others have to be looked up.
+    modelInput.addEventListener('change', () => {
+      const name = modelInput.value.trim();
+      const known = name === stored.model ? [name, stored.inputPrice, stored.outputPrice] : models.find(([m]) => m === name);
+      inputPrice.value = known?.[1] ?? '';
+      outputPrice.value = known?.[2] ?? '';
+    });
 
-  let mode = s.llm.provider.startsWith('claude_') ? s.llm.provider : 'local';
-  const selectedProvider = () => (mode === 'local' ? provider.value : mode);
+    const keyState = el('p', { class: 'key-state' });
+    const keyInput = el('input', { id: id('key'), type: 'password', placeholder, autocomplete: 'off', spellcheck: false });
+    const keyMessage = el('div');
+    async function saveKey(remove) {
+      keyMessage.textContent = '';
+      try {
+        if (remove) { if (!confirm('Törlöd a tárolt API-kulcsot?')) return; await api('DELETE', `/llm/keys/${providerId}`); } else await api('PUT', `/llm/keys/${providerId}`, { key: keyInput.value });
+        keyInput.value = '';
+        toast(remove ? 'A kulcs törölve.' : 'A kulcs titkosítva tárolva.', 'ok');
+        await drawStatus();
+      } catch (error) { keyMessage.append(messageList([error.message])); }
+    }
+    const keyDelete = el('button', { type: 'button', class: 'danger', onclick: () => saveKey(true) }, 'Kulcs törlése');
+    const number = (field) => (field.value === '' ? null : Number(field.value));
+    return {
+      node: el('div', { class: 'provider-panel', id: `${prefix}-panel` },
+        notes.map((text) => el('p', { class: 'muted', text })),
+        el('h3', { text: 'API-kulcs' }), keyState,
+        el('div', { class: 'row bottom' }, el('label', { class: 'field grow' }, el('span', { text: keyLabel }), keyInput),
+          el('button', { type: 'button', class: 'save-key', onclick: () => saveKey(false) }, 'Kulcs tárolása'), keyDelete),
+        el('p', { class: 'muted small', text: 'A Windows titkosítva tárolja, csak az a felhasználó tudja megnyitni, amelyik a programot futtatja.' }), keyMessage,
+        el('h3', { text: 'Modell és költség' }),
+        url ? field('A szolgáltató címe', url, address) : null,
+        el('div', { class: 'form-grid' }, field('Modell', modelInput), list, field('Havi költségplafon (USD)', budget, '0 = nincs'),
+          field('Bemenet ára (USD)', inputPrice, '1 millió token'), field('Kimenet ára (USD)', outputPrice, '1 millió token'), field('Leghosszabb válasz (token)', max)),
+        el('p', { class: 'muted small', text: 'Az árakból csak a becsült költség készül. A plafont elérve a feldolgozás a következő hónapig megáll.' })),
+      payload: () => ({ model: modelInput.value, maxOutputTokens: Number(max.value), monthlyBudgetUsd: Number(budget.value), inputPrice: number(inputPrice), outputPrice: number(outputPrice), baseUrl: url?.value ?? null }),
+      drawKey: (st) => {
+        keyState.textContent = st.keyError ?? (st.keyStored ? `Van tárolt kulcs, a vége: …${st.keyTail ?? ''}` : 'Még nincs tárolt kulcs.');
+        keyDelete.hidden = !st.keyStored && !st.keyError;
+      },
+    };
+  }
+  const apis = {
+    claude_api: paidApi('claude_api', 'api', s.llm.claudeApi, { keyLabel: 'Új kulcs a Claude Console oldaláról', placeholder: 'sk-ant-…' }),
+    alibaba_api: paidApi('alibaba_api', 'ali', s.llm.alibabaApi, { keyLabel: 'Új kulcs az Alibaba Model Studio oldaláról', placeholder: 'sk-…', address: 'régiónként más, és a kulcs is a régióhoz tartozik',
+      notes: ['A beírt cím a szingapúri régió. Frankfurti fiókhoz a Model Studio oldalán látható, saját címedet írd be.'] }),
+    zai_api: paidApi('zai_api', 'zai', s.llm.zaiApi, { keyLabel: 'Új kulcs a z.ai oldaláról', placeholder: 'API-kulcs', address: 'általában nem kell átírni',
+      notes: ['A Z.AI szingapúri cég. Normál API-kulcs és egyenleg kell, a kódoláshoz való előfizetésük (Coding Plan) ehhez nem jó.'] }),
+  };
+  const vendor = el('select', { id: 'set-vendor' }, ['alibaba_api', 'zai_api'].map((id) => el('option', { value: id, text: PROVIDERS[id] })));
+  vendor.value = s.llm.provider in apis && s.llm.provider !== 'claude_api' ? s.llm.provider : 'alibaba_api';
+  vendor.addEventListener('change', () => updateMode());
+
+  let mode = s.llm.provider.startsWith('claude_') ? s.llm.provider : s.llm.provider in apis ? 'other' : 'local';
+  const selectedProvider = () => (mode === 'local' ? provider.value : mode === 'other' ? vendor.value : mode);
   const llmPayload = () => ({
     provider: selectedProvider(), baseUrl: baseUrl.value, model: model.value, timeoutSeconds: Number(timeout.value), temperature: Number(temperature.value),
     numCtx: Number(numCtx.value), think: think.checked, mockDir: mockDir.value, mockDelayMs: Number(mockDelay.value), fallback: fallback.value,
     claudeCli: { path: cliPath.value, model: cliModel.value, allowExtraUsage: cliExtra.checked },
-    claudeApi: { model: apiModel.value, maxOutputTokens: Number(apiMax.value), monthlyBudgetUsd: Number(apiBudget.value),
-      inputPrice: apiInput.value === '' ? null : Number(apiInput.value), outputPrice: apiOutput.value === '' ? null : Number(apiOutput.value) },
+    claudeApi: apis.claude_api.payload(), zaiApi: apis.zai_api.payload(), alibabaApi: apis.alibaba_api.payload(),
   });
 
   const fallback = el('select', { id: 'set-fallback' });
@@ -803,19 +863,6 @@ async function renderSettings(container) {
     fallback.value = [...fallback.options].some((o) => o.value === value) ? value : '';
   }
 
-  const keyState = el('p', { id: 'key-state' });
-  const keyInput = el('input', { id: 'set-api-key', type: 'password', placeholder: 'sk-ant-…', autocomplete: 'off', spellcheck: false });
-  const keyMessage = el('div');
-  async function saveKey(remove) {
-    keyMessage.textContent = '';
-    try {
-      if (remove) { if (!confirm('Törlöd a tárolt API-kulcsot?')) return; await api('DELETE', '/llm/claude-key'); } else await api('PUT', '/llm/claude-key', { key: keyInput.value });
-      keyInput.value = '';
-      toast(remove ? 'A kulcs törölve.' : 'A kulcs titkosítva tárolva.', 'ok');
-      await drawStatus();
-    } catch (error) { keyMessage.append(messageList([error.message])); }
-  }
-
   const statusBox = el('dl', { class: 'meta', id: 'llm-status' });
   async function drawStatus() {
     const st = await api('GET', '/llm/status');
@@ -824,12 +871,11 @@ async function renderSettings(container) {
     statusBox.append(...meta('Most ez dolgozik', `${PROVIDERS[st.provider] ?? st.provider}${st.model ? `, ${st.model}` : ''}`),
       ...meta('Állapot', st.pause ? `szünetel: ${st.pause.message}` : st.reachable ? 'használható' : st.error));
     if (st.claudeCli) statusBox.append(...meta('Claude-belépés', st.claudeCli.error ?? st.claudeCli.warning ?? `rendben${st.claudeCli.loginExpiresAt ? `, lejár: ${formatDate(st.claudeCli.loginExpiresAt)}` : ''} (Claude Code ${st.claudeCli.version})`));
-    if (st.provider === 'claude_api') statusBox.append(...meta('Költség ebben a hónapban', `${usd(st.claudeApi.spentUsd)}${st.claudeApi.budgetUsd > 0 ? `, plafon: ${usd(st.claudeApi.budgetUsd)}` : ', nincs plafon'} (becslés)`));
+    const paid = st.apis[st.provider];
+    if (paid) statusBox.append(...meta('Költség ebben a hónapban', `${usd(paid.spentUsd)}${paid.budgetUsd > 0 ? `, plafon: ${usd(paid.budgetUsd)}` : ', nincs plafon'} (becslés)`));
     statusBox.append(...meta('Várósor', st.queueLength ? `${st.queueLength} levél` : 'üres'));
-    keyState.textContent = st.claudeApi.keyError ?? (st.claudeApi.keyStored ? `Van tárolt kulcs, a vége: …${st.claudeApi.keyTail ?? ''}` : 'Még nincs tárolt kulcs.');
-    keyDelete.hidden = !st.claudeApi.keyStored && !st.claudeApi.keyError;
+    for (const [id, panel] of Object.entries(apis)) panel.drawKey(st.apis[id]);
   }
-  const keyDelete = el('button', { type: 'button', class: 'danger', onclick: () => saveKey(true) }, 'Kulcs törlése');
 
   const localPanel = el('div', { class: 'provider-panel' });
   const cliPanel = el('div', { class: 'provider-panel', id: 'cli-panel' },
@@ -838,20 +884,13 @@ async function renderSettings(container) {
     el('p', { class: 'muted', text: 'A Pro és Max csomag kerete egyéni használatra szól. Folyamatos, felügyelet nélküli munkához az Anthropic az API-kulcsot javasolja.' }),
     el('div', { class: 'form-grid' }, field('Modell', cliModel), field('A claude.exe helye', cliPath)),
     el('label', { class: 'switch' }, cliExtra, 'A keret elfogyása után is dolgozhat, ha a fiókon be van kapcsolva a külön fizetős használat'));
-  const apiPanel = el('div', { class: 'provider-panel', id: 'api-panel' },
-    el('h3', { text: 'API-kulcs' }), keyState,
-    el('div', { class: 'row bottom' }, el('label', { class: 'field grow' }, el('span', { text: 'Új kulcs a Claude Console oldaláról' }), keyInput),
-      el('button', { type: 'button', id: 'save-key', onclick: () => saveKey(false) }, 'Kulcs tárolása'), keyDelete),
-    el('p', { class: 'muted small', text: 'A Windows titkosítva tárolja, csak az a felhasználó tudja megnyitni, amelyik a programot futtatja.' }), keyMessage,
-    el('h3', { text: 'Modell és költség' }),
-    el('div', { class: 'form-grid' }, field('Modell', apiModel), field('Havi költségplafon (USD)', apiBudget, '0 = nincs'),
-      field('Bemenet ára (USD)', apiInput, '1 millió token'), field('Kimenet ára (USD)', apiOutput, '1 millió token'), field('Leghosszabb válasz (token)', apiMax)),
-    el('p', { class: 'muted small', text: 'Az árakból csak a becsült költség készül. A plafont elérve a feldolgozás a következő hónapig megáll.' }));
+  const vendorField = el('div', { class: 'form-grid' }, field('Szolgáltató', vendor));
 
   const MODES = [
     ['local', 'Helyi modell', 'Ezen a gépen fut, a levelek nem hagyják el a gépet. Videókártya nélkül lassú.'],
     ['claude_cli', 'Claude előfizetéssel', 'A Claude Code programon keresztül, a Claude-előfizetés keretéből. A levelek az Anthropichoz kerülnek.'],
     ['claude_api', 'Claude API-kulccsal', 'Használat szerint fizetsz, levelenként. A levelek az Anthropichoz kerülnek.'],
+    ['other', 'Más felhős AI', 'Kínai szolgáltatók, saját API-kulccsal: Alibaba (Qwen) vagy Z.AI (GLM). A levelek hozzájuk kerülnek.'],
   ];
   const modeBox = el('fieldset', { class: 'mode-cards' }, el('legend', { class: 'visually-hidden', text: 'AI-szolgáltató' }),
     MODES.map(([id, title, text]) => el('label', { class: 'mode-card' },
@@ -860,7 +899,8 @@ async function renderSettings(container) {
   function updateMode() {
     localPanel.hidden = mode !== 'local';
     cliPanel.hidden = mode !== 'claude_cli';
-    apiPanel.hidden = mode !== 'claude_api';
+    vendorField.hidden = mode !== 'other';
+    for (const [id, panel] of Object.entries(apis)) panel.node.hidden = selectedProvider() !== id;
     ollamaCard.hidden = mode !== 'local';
     llmStatus.textContent = '';
     drawFallback();
@@ -922,10 +962,10 @@ async function renderSettings(container) {
   container.append(
     el('div', { class: 'page-header' }, el('div', {}, el('h1', { text: 'Beállítások' }), el('p', { class: 'muted', text: `Fájl: ${s.settingsFile}` }))),
     el('div', { class: 'stack' },
-      el('section', { class: 'card', id: 'provider-section' }, el('h2', { text: 'AI-szolgáltató' }), statusBox, modeBox, claudeModels, localPanel, cliPanel, apiPanel,
+      el('section', { class: 'card', id: 'provider-section' }, el('h2', { text: 'AI-szolgáltató' }), statusBox, modeBox, claudeModels, localPanel, cliPanel, vendorField, ...Object.values(apis).map((a) => a.node),
         el('h3', { text: 'Minden szolgáltatónál' }),
         el('div', { class: 'form-grid' }, field('Időkorlát (mp)', timeout, 'egy levélre'), field('Tartalék szolgáltató', fallback, 'ha a beállított nem tud dolgozni')),
-        el('p', { class: 'muted small', text: 'Tartalék nélkül a levelek megvárják a szolgáltatót. A program magától soha nem vált a fizetős API-ra, ezért az itt nem választható.' }),
+        el('p', { class: 'muted small', text: 'Tartalék nélkül a levelek megvárják a szolgáltatót. A program magától soha nem vált fizetős API-ra, ezért az itt nem választható.' }),
         el('div', { class: 'row' }, el('button', { type: 'button', id: 'test-llm', onclick: testLlm }, 'Kapcsolat tesztelése'),
           el('span', { class: 'muted small', text: 'Egy beépített próbalevelet küld el, a mentetlen beállításokkal is.' })),
         llmStatus),

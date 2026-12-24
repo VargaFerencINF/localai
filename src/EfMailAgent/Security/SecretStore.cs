@@ -7,6 +7,14 @@ namespace EfMailAgent.Security;
 public static class SecretNames
 {
     public const string ClaudeApiKey = "claude-api-key";
+
+    public static string For(string provider) => provider switch
+    {
+        Configuration.LlmProviders.ClaudeApi => ClaudeApiKey,
+        Configuration.LlmProviders.ZaiApi => "zai-api-key",
+        Configuration.LlmProviders.AlibabaApi => "alibaba-api-key",
+        _ => throw new ArgumentOutOfRangeException(nameof(provider), provider, "This provider has no key."),
+    };
 }
 
 /// <summary>A stored secret. Value is null when nothing is stored, or when it cannot be opened (then Error says why).</summary>

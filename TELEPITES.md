@@ -23,6 +23,7 @@ A **Beállítások** oldal **AI-szolgáltató** részében választható, és b�
 | Helyi modell | Ollama és egy letöltött modell, lehetőleg videókártyával | nincs | nem |
 | Claude előfizetéssel | Claude Code és Claude-előfizetés (pl. Pro) | az előfizetés kerete | igen, az Anthropichoz |
 | Claude API-kulccsal | API-kulcs a Claude Console oldaláról | levelenként | igen, az Anthropichoz |
+| Más felhős AI: Alibaba (Qwen) vagy Z.AI (GLM) | API-kulcs a szolgáltatótól | levelenként | igen, a választott szolgáltatóhoz, az EU-n kívülre is |
 
 A Pro és Max csomag kerete egyéni használatra szól. Folyamatos, felügyelet nélküli munkához az Anthropic az
 API-kulcsot javasolja.
@@ -88,6 +89,18 @@ megújul.
 Ez a mód LocalSystem fiókkal is működik. A kulcsot a Windows a szolgáltatást futtató felhasználóhoz titkosítja, ezért ha
 később átállítod a szolgáltatás felhasználóját, a kulcsot újra meg kell adni.
 
+### Más felhős AI: Alibaba (Qwen) és Z.AI (GLM)
+
+**Beállítások**, **AI-szolgáltató**, **Más felhős AI**, majd válaszd ki a szolgáltatót. A cím, a modell és az ár ki van
+töltve, neked a kulcsot kell beilleszteni. A két kulcs külön tárolódik, ezért bármikor átválthatsz.
+
+- **Alibaba:** a kulcs az Alibaba Cloud Model Studio oldalán hozható létre. A program a szingapúri régió címét ismeri.
+  Más régióban nyitott fióknál (pl. Frankfurt) az ottani, saját címedet írd be; a kulcs csak a saját régiójában jó.
+- **Z.AI:** a kulcs a z.ai fejlesztői oldalán hozható létre. Normál API-egyenleg kell, a Coding Plan előfizetés nem jó.
+
+A rendelésekben nevek és elérhetőségek lehetnek. Mielőtt valódi leveleket küldesz, nézd meg a szolgáltató
+adatkezelési feltételeit, és hogy a céged szabályai megengedik-e.
+
 ## 5. Helyi modell
 
 **Beállítások**, **Helyi modell**. Az Ollama telepítését és a modell letöltését az oldalon lévő varázsló végzi.
@@ -111,8 +124,8 @@ kitalált levelekből kettővel:
 & "C:\Program Files\EfMailAgent\EfMailAgent.exe" compare --dir "C:\Program Files\EfMailAgent\samples\generated" --modes local --only 14,35
 ```
 
-A `--modes` értéke `local`, `claude_cli` vagy `claude_api`, vesszővel több is megadható. Hívás előtt kiírja a darabszámot, és csak a beírt
-„igen” után indul. A riport helyét a végén kiírja. A `claude_api` méréséhez a parancsot a szolgáltatás felhasználójával
+A `--modes` értéke `local`, `claude_cli`, `claude_api`, `alibaba_api` vagy `zai_api`, vesszővel több is megadható. Hívás előtt kiírja a darabszámot, és csak a beírt
+„igen” után indul. A riport helyét a végén kiírja. Az API-kulcsos módok méréséhez a parancsot a szolgáltatás felhasználójával
 kell futtatni, mert csak az tudja megnyitni a tárolt kulcsot.
 
 ## 8. Hibaelhárítás
@@ -124,6 +137,7 @@ kell futtatni, mert csak az tudja megnyitni a tárolt kulcsot.
 | A megtalált Claude Code nem az önálló claude.exe | Az npm-es változat van fent. Telepítsd a 3.1 szerint, vagy add meg a `claude.exe` helyét a Beállításokban. |
 | Az előfizetés kerete elfogyott | Várj a megújulásig, vagy válts másik módra. A levelek nem vesznek el. |
 | Hibás vagy hiányzó API-kulcs | Add meg újra a kulcsot. A szolgáltatás felhasználójának átállítása után is ez a teendő. |
+| Alibaba: hibás API-kulcs, pedig jól másoltad be | A kulcs másik régióhoz tartozik. Írd át a szolgáltató címét a saját régiódéra (4). |
 | Üres a cikkszám minden sorban | Nincs betöltve a cikktörzs (6), vagy még a régi szabály fut (1). |
 | A szolgáltatás a felhasználó átállítása után nem indul | Ellenőrizd a jelszót a Bejelentkezés lapon, és a mappa jogosultságát (3.2). Windows-jelszó cseréje után itt is át kell írni. |
 

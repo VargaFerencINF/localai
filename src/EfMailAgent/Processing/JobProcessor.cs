@@ -275,22 +275,21 @@ public sealed class JobProcessor(
         }
     }
 
-    /// <summary>Estimated cost of the paid API since the first day of the month, in the configured time zone.</summary>
-    public (decimal Spent, DateTimeOffset NextMonth) MonthlyCost()
+    /// <summary>Estimated cost of a paid API since the first day of the month, in the configured time zone.</summary>
+    public (decimal Spent, DateTimeOffset NextMonth) MonthlyCost(string provider)
     {
         var local = TimeZoneInfo.ConvertTime(_time.GetUtcNow(), timeZone);
         var first = new DateTime(local.Year, local.Month, 1);
         DateTimeOffset At(DateTime day) => new(day, timeZone.GetUtcOffset(day));
-        return (_calls.CostBetween(LlmProviders.ClaudeApi, At(first), At(first.AddMonths(1))), At(first.AddMonths(1)));
+        return (_calls.CostBetween(provider, At(first), At(first.AddMonths(1))), At(first.AddMonths(1)));
     }
 
     /// <summary>The limit is checked before every call, so it can be exceeded by the cost of one letter at most.</summary>
     private void CheckBudget(string provider)
     {
-        var budget = settings.Settings.Llm.ClaudeApi.MonthlyBudgetUsd;
-        if (provider != LlmProviders.ClaudeApi || budget <= 0)
+        if (settings.Settings.Llm.PaidApi(provider)?.MonthlyBudgetUsd is not (> 0 and var budget))
             return;
-        var (spent, nextMonth) = MonthlyCost();
+        var (spent, nextMonth) = MonthlyCost(provider);
         if (spent >= budget)
             throw new LlmTransportException(LlmErrorKind.BudgetReached,
                 string.Create(System.Globalization.CultureInfo.GetCultureInfo("hu-HU"), $"Elérted a havi költségplafont ({spent:0.00} / {budget:0.00} USD).")) { ResumeAt = nextMonth };

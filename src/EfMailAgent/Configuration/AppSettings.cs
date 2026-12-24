@@ -27,12 +27,19 @@ public static class LlmProviders
     public const string OpenAiCompatible = "openai_compatible";
     public const string ClaudeCli = "claude_cli";
     public const string ClaudeApi = "claude_api";
+    public const string ZaiApi = "zai_api";
+    public const string AlibabaApi = "alibaba_api";
     public const string Mock = "mock";
 
-    public static readonly IReadOnlyList<string> All = [Ollama, OpenAiCompatible, ClaudeCli, ClaudeApi, Mock];
+    public static readonly IReadOnlyList<string> All = [Ollama, OpenAiCompatible, ClaudeCli, ClaudeApi, ZaiApi, AlibabaApi, Mock];
+
+    /// <summary>Providers with an own API key that bill per letter. The program never switches to one of these by itself.</summary>
+    public static readonly IReadOnlyList<string> PaidApis = [ClaudeApi, ZaiApi, AlibabaApi];
 
     /// <summary>Providers that send the letters out of this machine.</summary>
-    public static bool IsCloud(string provider) => provider is ClaudeCli or ClaudeApi;
+    public static bool IsCloud(string provider) => provider == ClaudeCli || PaidApis.Contains(provider);
+
+    public static string CloudName(string provider) => provider switch { ZaiApi => "Z.AI", AlibabaApi => "Alibaba Cloud", _ => "Claude" };
 }
 
 public static class LlmFallbacks
@@ -68,6 +75,40 @@ public sealed class LlmSettings
     /// <summary>Settings of the claude_api provider. The key is not here: it is encrypted in the data folder.</summary>
     public ClaudeApiSettings ClaudeApi { get; set; } = new();
 
+    /// <summary>Z.AI (GLM models).</summary>
+    public CloudApiSettings ZaiApi { get; set; } = new()
+    {
+        BaseUrl = "https://api.z.ai/api/paas/v4",
+        Model = "glm-5.3-flash",
+        Prices = new()
+        {
+            ["glm-5.3-flash"] = new() { Input = 0.15m, Output = 0.50m },
+            ["glm-4.7-flashx"] = new() { Input = 0.07m, Output = 0.40m },
+            ["glm-4.7-flash"] = new() { Input = 0m, Output = 0m },
+        },
+    };
+
+    /// <summary>Alibaba Cloud Model Studio (Qwen models). Every region has its own address and its own keys.</summary>
+    public CloudApiSettings AlibabaApi { get; set; } = new()
+    {
+        BaseUrl = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+        Model = "qwen3.7-flash",
+        Prices = new()
+        {
+            ["qwen3.7-flash"] = new() { Input = 0.03m, Output = 0.13m },
+            ["qwen3.8-flash"] = new() { Input = 0.15m, Output = 0.47m },
+        },
+    };
+
+    /// <summary>Model, limits and prices of a paid API; null for the other providers.</summary>
+    public PaidApiSettings? PaidApi(string provider) => provider switch
+    {
+        LlmProviders.ClaudeApi => ClaudeApi,
+        LlmProviders.ZaiApi => ZaiApi,
+        LlmProviders.AlibabaApi => AlibabaApi,
+        _ => null,
+    };
+
     /// <summary>The kind of local server used last (ollama or openai_compatible), kept while a Claude provider is active.</summary>
     public string LocalProvider { get; set; } = LlmProviders.Ollama;
 
@@ -88,39 +129,57 @@ public sealed class LlmSettings
         }
     }
 
-    /// <summary>The model of the active provider. A rule's own llm.model names a local model, so it does not apply to Claude.</summary>
+    /// <summary>The model of the active provider. A rule's own llm.model names a local model, so it does not apply to the cloud providers.</summary>
     public string ModelFor(string? ruleModel) => ModelFor(Provider, ruleModel);
 
     public string ModelFor(string provider, string? ruleModel) => provider switch
     {
         LlmProviders.ClaudeCli => ClaudeCli.Model,
-        LlmProviders.ClaudeApi => ClaudeApi.Model,
+        _ when PaidApi(provider) is { } api => api.Model,
         _ => ruleModel ?? Model,
     };
 }
 
-public sealed class ClaudeApiSettings
+/// <summary>Common part of the APIs that are billed per use.</summary>
+public abstract class PaidApiSettings
 {
-    public string Model { get; set; } = "claude-haiku-5-5";
+    public string Model { get; set; } = "";
 
     /// <summary>Upper limit of one answer, thinking included. Only what is used is billed.</summary>
     public int MaxOutputTokens { get; set; } = 32000;
 
-    /// <summary>Retries inside one attempt (429, 5xx, network), by the SDK; after that the queue's own backoff applies.</summary>
-    public int QuickRetries { get; set; } = 2;
-
     /// <summary>Processing stops for the rest of the month when the estimated cost reaches this. 0: no limit.</summary>
     public decimal MonthlyBudgetUsd { get; set; }
 
-    /// <summary>USD per million tokens, for the cost estimate. Prices of 2026-12; check them on the Claude pricing page.</summary>
-    public Dictionary<string, ModelPrice> Prices { get; set; } = new()
-    {
-        ["claude-haiku-5-5"] = new() { Input = 0.10m, Output = 0.50m },
-        ["claude-sonnet-5-6"] = new() { Input = 2m, Output = 10m },
-        ["claude-opus-5-6"] = new() { Input = 4m, Output = 20m },
-    };
+    /// <summary>USD per million tokens, for the cost estimate. Defaults of 2026-12; check them on the price list of the provider.</summary>
+    public Dictionary<string, ModelPrice> Prices { get; set; } = [];
 
     public ModelPrice? PriceOf(string model) => Prices.GetValueOrDefault(model);
+}
+
+public sealed class ClaudeApiSettings : PaidApiSettings
+{
+    public ClaudeApiSettings()
+    {
+        Model = "claude-haiku-5-5";
+        Prices = new()
+        {
+            ["claude-haiku-5-5"] = new() { Input = 0.10m, Output = 0.50m },
+            ["claude-sonnet-5-6"] = new() { Input = 2m, Output = 10m },
+            ["claude-opus-5-6"] = new() { Input = 4m, Output = 20m },
+        };
+    }
+
+    /// <summary>Retries inside one attempt (429, 5xx, network), by the SDK; after that the queue's own backoff applies.</summary>
+    public int QuickRetries { get; set; } = 2;
+}
+
+/// <summary>An API with the OpenAI chat format. The key is not here: it is encrypted in the data folder.</summary>
+public sealed class CloudApiSettings : PaidApiSettings
+{
+    public CloudApiSettings() => MaxOutputTokens = 16000;
+
+    public string BaseUrl { get; set; } = "";
 }
 
 public sealed class ModelPrice
