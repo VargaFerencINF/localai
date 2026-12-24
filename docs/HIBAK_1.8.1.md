@@ -1,7 +1,7 @@
 # Az 1.8.0-ban talált hibák
 
 Három külön átvizsgálás: feldolgozás (A), kezelőfelület (B), bővítmény, API és telepítő (C).
-**43 hiba: 8 súlyos, 20 közepes, 15 kicsi. Az 1.8.1 mindet javítja.**
+**43 hiba: 7 súlyos, 20 közepes, 16 kicsi. Az 1.8.1 mindet javítja.**
 A C-7 és a C-8 csak a kód olvasásával igazolt, Windowson még ki kell próbálni.
 
 | Jel | Súly | Mi volt a baj |
