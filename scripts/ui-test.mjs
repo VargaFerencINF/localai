@@ -663,7 +663,7 @@ try {
     await page.check('input[name="llm-mode"][value="claude_cli"]');
     await page.fill('#set-cli-path', join(work, 'nincs-ilyen.exe'));
     await page.click('#test-llm');
-    await until(async () => (await page.textContent('#provider-section')).includes('nem található'), 'nincs hibaüzenet a programról');
+    await until(async () => (await page.textContent('#provider-section')).includes(process.env.EXPECT_SERVICE ? 'itt nem lehet átírni' : 'nem található'), 'nincs hibaüzenet a programról');
     await go(page, '#/attekintes');
     await go(page, '#/beallitasok');
     assert(await page.isChecked('input[name="llm-mode"][value="local"]'), 'mentés nélkül is átváltott');
