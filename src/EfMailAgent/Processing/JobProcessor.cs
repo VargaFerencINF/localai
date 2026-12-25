@@ -289,6 +289,8 @@ public sealed class JobProcessor(
             if (!outcome.IsValid)
                 return outcome;
             var rows = rule.Output.Kind == OutputKind.Order ? Matcher.Apply(outcome.Rows, input.Sender, prompt.OriginalSender) : outcome.Rows;
+            if (input.BodyText?.Contains(BothVersions, StringComparison.Ordinal) == true)
+                rows = [.. rows.Select(row => row.WithReason("A levél egyszerű és formázott szövege eltér, ezért egy tétel kétszer is szerepelhet, vagy eltérhet az adata. Nézd át az eredeti levelet."))];
             if (settings.Settings.Llm.NumCtx is > 0 and var context && (first?.Provider ?? llm.Provider) == LlmProviders.Ollama
                 && ((first?.PromptTokens ?? 0) >= context * 0.98 || (prompt.System.Length + prompt.User.Length) / 4 > context))
             {
@@ -304,6 +306,9 @@ public sealed class JobProcessor(
             return outcome with { Rows = prompt.BodyTruncated ? [.. rows.Select(row => row.WithReason(CutOff(prompt)))] : rows };
         }
     }
+
+    /// <summary>Written by the add-on (payload.js, BOTH_VERSIONS) between two versions of a letter that say different things.</summary>
+    private const string BothVersions = "[EfMailAgent: a levél egyszerű és formázott szövege eltér";
 
     private static string CutOff(AssembledPrompt prompt) =>
         $"A levél túl hosszú ({prompt.BodyLength} karakter), a vége kimaradt a feldolgozásból. Nézd át az eredeti levelet.";

@@ -5,14 +5,21 @@ const ENTITIES = {
   amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ',
   aacute: 'á', Aacute: 'Á', eacute: 'é', Eacute: 'É', iacute: 'í', Iacute: 'Í', oacute: 'ó', Oacute: 'Ó', uacute: 'ú', Uacute: 'Ú', ouml: 'ö', Ouml: 'Ö', uuml: 'ü', Uuml: 'Ü', auml: 'ä', Auml: 'Ä', acirc: 'â', Acirc: 'Â', ecirc: 'ê', Ecirc: 'Ê',
   icirc: 'î', Icirc: 'Î', ocirc: 'ô', Ocirc: 'Ô', ucirc: 'û', Ucirc: 'Û', agrave: 'à', Agrave: 'À', egrave: 'è', Egrave: 'È', ccedil: 'ç', Ccedil: 'Ç', szlig: 'ß', otilde: 'õ', Otilde: 'Õ', odblac: 'ő', Odblac: 'Ő', udblac: 'ű', Udblac: 'Ű',
-  ndash: '–', mdash: '—', hellip: '…', bdquo: '„', ldquo: '“', rdquo: '”', lsquo: '‘', rsquo: '’', laquo: '«', raquo: '»', euro: '€', deg: '°', times: '×', middot: '·', bull: '•', frac12: '½', frac14: '¼', sup2: '²', Oslash: 'Ø', oslash: 'ø', plusmn: '±', shy: '', zwnj: '', copy: '©', reg: '®',
+  ndash: '–', mdash: '—', hellip: '…', bdquo: '„', ldquo: '“', rdquo: '”', lsquo: '‘', rsquo: '’', laquo: '«', raquo: '»', euro: '€', deg: '°', times: '×', middot: '·', bull: '•', frac12: '½', frac14: '¼', frac34: '¾', sup3: '³', micro: 'µ', permil: '‰', trade: '™', sect: '§', sbquo: '‚', prime: '′', Prime: '″', ensp: ' ', emsp: ' ', thinsp: ' ', rarr: '→', asymp: '≈', le: '≤', ge: '≥', minus: '−', divide: '÷', sup2: '²', Oslash: 'Ø', oslash: 'ø', plusmn: '±', shy: '', zwnj: '', copy: '©', reg: '®',
 };
+
+/** Codes 128-159 mean Windows-1252 characters in HTML; impossible codes must not stop the whole letter. */
+const WINDOWS = '€\u0081‚ƒ„…†‡ˆ‰Š‹Œ\u008dŽ\u008f\u0090‘’“”•–—˜™š›œ\u009džŸ';
+function codePoint(value) {
+  if (!(value > 0 && value <= 0x10ffff) || (value >= 0xd800 && value <= 0xdfff)) return ' ';
+  return value >= 128 && value <= 159 ? WINDOWS[value - 128] : String.fromCodePoint(value);
+}
 
 function decodeEntities(text) {
   return text.replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+[0-9]*);/gi, (all, code) => {
     if (code[0] === '#') {
       const value = code[1] === 'x' || code[1] === 'X' ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10);
-      return Number.isFinite(value) ? String.fromCodePoint(value) : all;
+      return codePoint(value);
     }
     return ENTITIES[code] ?? ENTITIES[code.toLowerCase()] ?? all;
   });

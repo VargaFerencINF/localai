@@ -8,7 +8,7 @@ import { backoffMs } from './backoff.js';
 import { loadConfig } from './config.js';
 import { htmlToText } from './htmlToText.js';
 import { compileMatcher, findBestMatch } from './normalize.js';
-import { buildPayload, canonicalMessageId, chooseParts, collectInlineTextParts, covers, cutText, MAX_TEXT, pickBodies } from './payload.js';
+import { buildPayload, canonicalMessageId, collectInlineTextParts, cutText, decodePart, isHiddenText, matchContents, MAX_TEXT, mergeVersions, pickBodies, readTree, textParts } from './payload.js';
 import { TAGS, hasAiTag, isTerminal, replaceAiTag, tagForStatus } from './tags.js';
 
 export const ALARM_POLL = 'efmailagent-poll';
@@ -22,6 +22,10 @@ export const PENDING_LIMIT = 500;
 export const REVIEW_LIMIT = 200;
 const REVIEW_DAYS = 14;
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** A letter that no rule takes just now is kept this long: the rule may only be broken for a while. */
+export const NO_RULE_DAYS = 3;
+/** A letter that Thunderbird cannot read is tried again for this long (the mail server may be away). */
+export const REREAD_HOURS = 4;
 
 export function createAgent({ messenger, fetch, log = console, now = () => Date.now() }) {
   // Serializes storage read-modify-write sequences within this page instance.
@@ -82,19 +86,27 @@ export function createAgent({ messenger, fetch, log = console, now = () => Date.
    * Thunderbird's own message number changes at every restart and when a letter is moved, so it is only a hint: the letter is
    * recognized by its Message-ID. Without that check a stranger's letter could get the tag.
    */
-  async function findLetter(tbMessageId, messageId) {
+  async function findLetter(tbMessageIds, messageId) {
     const isIt = (header) => header && (!messageId || canonicalMessageId(header.headerMessageId) === messageId);
-    const header = await messenger.messages.get(tbMessageId).catch(() => null);
-    if (isIt(header)) return [header];
-    if (!messageId) return [];
-    const found = [];
-    for await (const hit of iterateList(await messenger.messages.query({ headerMessageId: messageId.slice(1, -1) }))) if (isIt(hit)) found.push(hit);
-    return found;
+    const found = new Map();
+    for (const id of [tbMessageIds].flat()) {
+      const header = await messenger.messages.get(id).catch(() => null);
+      if (isIt(header)) found.set(header.id, header);
+    }
+    if (found.size === [tbMessageIds].flat().length || !messageId) return [...found.values()];
+    const search = async (query) => {
+      for await (const hit of iterateList(await messenger.messages.query({ headerMessageId: messageId.slice(1, -1), ...query }))) if (isIt(hit)) found.set(hit.id, hit);
+    };
+    // Every folder of every account can take long, so the usual places come first.
+    const folders = (await watchedFolders()).map((f) => f.id);
+    if (folders.length) await search({ folderId: folders });
+    if (!found.size) await search({});
+    return [...found.values()];
   }
 
-  async function setStatusTag(tbMessageId, messageId, status) {
+  async function setStatusTag(tbMessageIds, messageId, status) {
     const keys = await tagKeys();
-    for (const header of await findLetter(tbMessageId, messageId)) {
+    for (const header of await findLetter(tbMessageIds, messageId)) {
       await messenger.messages.update(header.id, { tags: replaceAiTag(header.tags, Object.values(keys), keys[tagForStatus(status)]) });
     }
   }
@@ -112,7 +124,17 @@ export function createAgent({ messenger, fetch, log = console, now = () => Date.
       info(`Szabályok frissítve (verzió ${stored.rulesVersion}, ${stored.matchers.length} szabály).`);
     await rebuildMenus(stored.matchers);
     await processPendingMatch();
+    // Letters that came while a rule was missing (broken file, switched off) were passed over: they are looked for now.
+    const fresh = cached ? stored.matchers.filter((m) => !cached.matchers.some((c) => c.ruleId === m.ruleId)) : [];
+    if (fresh.length) await backfill({ matchers: fresh, since: cached.fetchedAt - 10 * 60_000 }).catch((e) => warn(`Pótló keresés sikertelen: ${e.message}`));
     return { changed: true, matchers: stored };
+  }
+
+  /** A search that could not run (no rules yet, add-on switched off) is made up for as soon as it can. */
+  async function catchUp() {
+    if (!(await getState('backfillDue', false)) || !(await getState('matchers', null)) || !(await loadConfig(messenger)).enabled) return;
+    await setState('backfillDue', false);
+    await backfill();
   }
 
   async function rebuildMenus(matchers) {
@@ -137,18 +159,20 @@ export function createAgent({ messenger, fetch, log = console, now = () => Date.
     const parts = typeof messenger.messages.listInlineTextParts === 'function'
       ? await messenger.messages.listInlineTextParts(tbMessageId)
       : collectInlineTextParts(full);
-    const { text, htmls } = pickBodies(parts);
-    const chosen = chooseParts(full, parts);
+    // Not readable means that the letter is not submitted: a part must not get lost silently.
+    const hidden = [];
+    for (const part of textParts(full).filter(isHiddenText)) {
+      const file = await messenger.messages.getAttachmentFile(tbMessageId, part.partName);
+      hidden.push([part, await decodePart(part, file)]);
+    }
+    const { text, htmls } = pickBodies([...parts, ...hidden.map(([part, content]) => ({ contentType: part.contentType, content }))]);
+    const contents = matchContents(full, parts);
     let bodyText = text ?? '';
-    if (chosen) {
-      bodyText = (await Promise.all(chosen.map((p) => (p.html ? toText(p.content) : p.content)))).join('\n\n');
+    if (contents) {
+      for (const [part, content] of hidden) contents.set(part, content);
+      bodyText = await readTree(full, contents, toText);
     } else {
-      // The structure is unknown: whatever the plain text does not have is added.
-      for (const html of htmls) {
-        const converted = await toText(html);
-        if (!bodyText.trim()) bodyText = converted;
-        else if (!covers(bodyText, converted)) bodyText += `\n\n${converted}`;
-      }
+      for (const html of htmls) bodyText = mergeVersions(bodyText, await toText(html)); // the structure is unknown
     }
     const html = htmls.join('\n');
     return { bodyText: cutText(bodyText), bodyHtml: text === null && html && html.length <= MAX_TEXT ? html : null };
@@ -185,16 +209,20 @@ export function createAgent({ messenger, fetch, log = console, now = () => Date.
     }
   }
 
+  const lettersOf = (entry) => entry.tbMessageIds ?? [entry.tbMessageId]; // one number up to 1.8.1
+
   /** After 200/202: tag the message (only now), remember open jobs for polling. */
   async function accepted(tbMessageId, payload, response) {
     // The exe has the letter now: a tag that cannot be set (moved or deleted message) must not send it again.
     await setStatusTag(tbMessageId, payload.messageId, response.status).catch((e) => warn(`Címke nem állítható: ${payload.subject}: ${e.message}`));
     if (!isTerminal(response.status)) {
       const open = await getState('openJobs', {});
-      open[response.jobId] = { tbMessageId, messageId: payload.messageId, subject: payload.subject, since: now() };
+      // The same letter can lie in several folders; every copy gets the final tag.
+      const known = open[response.jobId]?.tbMessageIds ?? [];
+      open[response.jobId] = { tbMessageIds: [...new Set([...known, tbMessageId])], messageId: payload.messageId, subject: payload.subject, since: now() };
       await setState('openJobs', open);
     } else {
-      await watchForRerun(response.jobId, { tbMessageId, messageId: payload.messageId, subject: payload.subject }, response.status);
+      await watchForRerun(response.jobId, { tbMessageIds: [tbMessageId], messageId: payload.messageId, subject: payload.subject }, response.status);
     }
     await addHistory({ at: now(), jobId: response.jobId, ruleId: response.ruleId, status: response.status, subject: payload.subject, duplicate: Boolean(response.duplicate) });
     info(`Beküldve: ${payload.subject} -> feladat ${response.jobId} (${response.status}${response.duplicate ? ', már ismert' : ''}).`);
@@ -209,13 +237,20 @@ export function createAgent({ messenger, fetch, log = console, now = () => Date.
     await setState('reviewJobs', Object.fromEntries(recent));
   }
 
+  /** A 404 only means something when it comes from the EfMailAgent and not from another program on the port. */
+  async function isOurProgram(client) {
+    const health = await client.health().catch(() => null);
+    return Boolean(health?.version && health.rulesVersion);
+  }
+
   async function checkReruns() {
     const client = await api();
     for (const [id, letter] of Object.entries(await getState('reviewJobs', {}))) {
       const job = await client.job(id);
+      if (!job && !(await isOurProgram(client))) return;
       if (job && !isTerminal(job.status)) continue; // running right now
       if (job && job.status !== letter.status) {
-        await setStatusTag(letter.tbMessageId, letter.messageId, job.status).catch((e) => warn(`Címke nem állítható (${id}): ${e.message}`));
+        await setStatusTag(lettersOf(letter), letter.messageId, job.status).catch((e) => warn(`Címke nem állítható (${id}): ${e.message}`));
         await updateHistoryStatus(id, job.status);
       }
       if (!job || job.status !== letter.status) await watchForRerun(id, letter, job?.status ?? 'done');
@@ -231,14 +266,21 @@ export function createAgent({ messenger, fetch, log = console, now = () => Date.
 
   async function enqueueOutbox(tbMessageId, payload, error) {
     const outbox = await getState('outbox', []);
-    if (outbox.some((e) => e.payload.messageId === payload.messageId)) return 'queued';
+    const waiting = outbox.find((e) => e.payload.messageId === payload.messageId);
+    if (waiting) {
+      if (payload.source === 'manual') {
+        waiting.payload = payload; // the rule chosen by hand counts
+        await setState('outbox', outbox);
+      }
+      return 'queued';
+    }
     if (outbox.length >= OUTBOX_LIMIT) {
       warn(`A kimenő sor megtelt (${OUTBOX_LIMIT} levél), ez a levél most nem kerül be: ${payload.subject}. A visszamenőleges keresés később pótolja.`);
       return 'outbox-full';
     }
     outbox.push({ tbMessageId, payload, attempts: 1, addedAt: now(), nextAttemptAt: now() + backoffMs(1), lastError: error.message });
     await setState('outbox', outbox);
-    warn(`Az EfMailAgent nem érhető el, a levél a kimenő sorba került: ${payload.subject} (${error.message})`);
+    warn(`A levél most nem küldhető be, a kimenő sorba került: ${payload.subject} (${error.message})`);
     return 'queued';
   }
 
@@ -251,10 +293,7 @@ export function createAgent({ messenger, fetch, log = console, now = () => Date.
       return 'accepted';
     } catch (error) {
       if (error instanceof ApiError && error.kind === 'rejected') {
-        if (error.status === 422) {
-          info(`Nem illeszkedik egyik szabályra sem (az exe döntése): ${payload.subject}`);
-          return 'no-match';
-        }
+        if (error.status === 422 && payload.source !== 'manual') return enqueueOutbox(tbMessageId, payload, error);
         await notSubmitted(tbMessageId, payload.messageId, payload.subject, `az EfMailAgent elutasította (HTTP ${error.status}): ${error.message}`);
         return 'rejected';
       }
@@ -291,10 +330,10 @@ export function createAgent({ messenger, fetch, log = console, now = () => Date.
   }
 
   /** New mail arrived before matchers were ever downloaded: remember it until they are. */
-  async function rememberPending(header) {
+  async function rememberPending(header, since) {
     const pending = await getState('pendingMatch', []);
     if (pending.length >= PENDING_LIMIT || pending.some((p) => p.id === header.id)) return;
-    pending.push({ id: header.id, messageId: canonicalMessageId(header.headerMessageId) });
+    pending.push({ id: header.id, messageId: canonicalMessageId(header.headerMessageId), since: since ?? now() });
     await setState('pendingMatch', pending);
   }
 
@@ -308,10 +347,12 @@ export function createAgent({ messenger, fetch, log = console, now = () => Date.
       return;
     }
     for (const entry of pending) {
-      const { id, messageId } = typeof entry === 'object' ? entry : { id: entry }; // up to 1.8.0 only the number was stored
+      const { id, messageId, since } = typeof entry === 'object' ? entry : { id: entry }; // up to 1.8.0 only the number was stored
       const [header] = messageId ? await findLetter(id, messageId).catch(() => []) : [];
       if (!header || !findBestMatch(header.subject, matchers)) continue;
-      await submitMessage(header, header.folder, { source: 'auto' }).catch((e) => notSubmitted(header.id, messageId, header.subject, `a Thunderbird nem tudja beolvasni (${e.message})`));
+      await submitMessage(header, header.folder, { source: 'auto' }).catch((e) => (now() - (since ?? 0) < REREAD_HOURS * 3_600_000
+        ? rememberPending(header, since)
+        : notSubmitted(header.id, messageId, header.subject, `a Thunderbird nem tudja beolvasni (${e.message})`)));
     }
   }
 
@@ -330,7 +371,11 @@ export function createAgent({ messenger, fetch, log = console, now = () => Date.
   async function onNewMail(folder, messageList) {
     return exclusive(async () => {
       const config = await loadConfig(messenger);
-      if (!config.enabled || !(await isWatched(folder))) return [];
+      if (!(await isWatched(folder))) return [];
+      if (!config.enabled) {
+        await setState('backfillDue', true);
+        return [];
+      }
       const results = [];
       for await (const header of iterateList(messageList)) {
         try {
@@ -361,9 +406,10 @@ export function createAgent({ messenger, fetch, log = console, now = () => Date.
         const response = await client.submit(entry.payload);
         await accepted(entry.tbMessageId, entry.payload, response);
       } catch (error) {
-        if (error instanceof ApiError && error.kind === 'rejected') {
-          if (error.status !== 422) await notSubmitted(entry.tbMessageId, entry.payload.messageId, entry.payload.subject, `az EfMailAgent nem fogadta el (HTTP ${error.status})`);
-          continue; // 400/422: a permanent answer, retrying would not help
+        const waits = error.status === 422 && entry.payload.source !== 'manual' && now() - (entry.addedAt ?? 0) < NO_RULE_DAYS * DAY_MS;
+        if (error instanceof ApiError && error.kind === 'rejected' && !waits) {
+          await notSubmitted(entry.tbMessageId, entry.payload.messageId, entry.payload.subject, `az EfMailAgent nem fogadta el: ${error.message}`);
+          continue;
         }
         entry.attempts += 1;
         entry.nextAttemptAt = now() + backoffMs(entry.attempts);
@@ -389,11 +435,19 @@ export function createAgent({ messenger, fetch, log = console, now = () => Date.
         return; // exe unreachable: try again on the next alarm
       }
       if (job === null) {
+        if (!(await isOurProgram(client))) return;
+        // The program has lost the job (its data was deleted): the letter goes in once more.
+        const [header] = await findLetter(lettersOf(open[id]), open[id].messageId).catch(() => []);
         delete open[id];
+        await setState('openJobs', open);
+        if (header) {
+          await submitMessage(header, header.folder, { source: 'auto' }).catch((e) => notSubmitted(header.id, '', header.subject, e.message));
+          Object.assign(open, await getState('openJobs', {}));
+        }
         continue;
       }
       if (isTerminal(job.status)) {
-        await setStatusTag(open[id].tbMessageId, open[id].messageId, job.status).catch((e) => warn(`Címke nem állítható (${id}): ${e.message}`));
+        await setStatusTag(lettersOf(open[id]), open[id].messageId, job.status).catch((e) => warn(`Címke nem állítható (${id}): ${e.message}`));
         await updateHistoryStatus(id, job.status);
         await watchForRerun(id, open[id], job.status);
         info(`Feladat ${id} befejeződött: ${job.status}.`);
@@ -416,10 +470,12 @@ export function createAgent({ messenger, fetch, log = console, now = () => Date.
     return exclusive(async () => {
       if (name === ALARM_MATCHERS) {
         await refreshMatchers().catch((e) => warn(`Szabályok frissítése sikertelen: ${e.message}`));
+        await catchUp().catch((e) => warn(`Pótló keresés sikertelen: ${e.message}`));
         await checkReruns().catch(() => {}); // the exe is not reachable: next time
         await processPendingMatch().catch((e) => warn(`A függő levelek beküldése sikertelen: ${e.message}`));
       } else if (name === ALARM_POLL) {
         await checkRulesVersion().catch(() => {});
+        await catchUp().catch((e) => warn(`Pótló keresés sikertelen: ${e.message}`));
         await flushOutbox().catch((e) => warn(`Kimenő sor feldolgozása sikertelen: ${e.message}`));
         await pollJobs().catch((e) => warn(`Feladatok lekérdezése sikertelen: ${e.message}`));
       }
@@ -439,32 +495,41 @@ export function createAgent({ messenger, fetch, log = console, now = () => Date.
   }
 
   /** Startup scan of watched folders for the last N days: matching messages without any AI tag are submitted. */
-  async function backfill() {
+  async function backfill({ matchers: only = null, since = 0 } = {}) {
     const config = await loadConfig(messenger);
-    if (!config.enabled || config.backfillDays <= 0) return { scanned: 0, submitted: 0 };
-    const matchers = await compiledMatchers();
-    if (!matchers) return { scanned: 0, submitted: 0 };
+    const none = { scanned: 0, submitted: 0, queued: 0, rejected: 0 };
+    if (config.backfillDays <= 0) return { ...none, reason: 'A visszamenőleges keresés ki van kapcsolva (0 nap).' };
+    if (!config.enabled) {
+      await setState('backfillDue', true);
+      return { ...none, reason: 'A bővítmény ki van kapcsolva.' };
+    }
+    const matchers = only ? only.map(compileMatcher) : await compiledMatchers();
+    if (!matchers) {
+      await setState('backfillDue', true);
+      return { ...none, reason: 'Még nincs szabálylista, mert a program eddig nem volt elérhető. Amint elérhető, a keresés magától lefut.' };
+    }
+    if (!only) await setState('backfillDue', false);
     const keys = Object.values(await tagKeys());
     const outbox = await getState('outbox', []);
-    const fromDate = new Date(now() - config.backfillDays * DAY_MS);
-    let scanned = 0;
-    let submitted = 0;
+    const fromDate = new Date(Math.max(now() - config.backfillDays * DAY_MS, since));
+    const result = { ...none };
     for (const folder of await watchedFolders()) {
       const list = await messenger.messages.query({ folderId: folder.id, fromDate });
       for await (const header of iterateList(list)) {
-        scanned += 1;
+        result.scanned += 1;
         if (hasAiTag(header.tags, keys) || !findBestMatch(header.subject, matchers)) continue;
         if (outbox.some((e) => e.payload.messageId === canonicalMessageId(header.headerMessageId))) continue;
         try {
-          await submitMessage(header, folder, { source: 'auto' });
-          submitted += 1;
+          const outcome = await submitMessage(header, folder, { source: 'auto' });
+          result[{ accepted: 'submitted', queued: 'queued' }[outcome] ?? 'rejected'] += 1;
         } catch (error) {
+          result.rejected += 1;
           warn(`A visszamenőleges keresés kihagyta ezt a levelet: ${header.subject}: ${error.message}`);
         }
       }
     }
-    if (submitted) info(`Visszamenőleges keresés: ${scanned} levél átnézve, ${submitted} beküldve.`);
-    return { scanned, submitted };
+    if (result.submitted) info(`Visszamenőleges keresés: ${result.scanned} levél átnézve, ${result.submitted} beküldve.`);
+    return result;
   }
 
   async function onStartup() {
@@ -506,7 +571,11 @@ export function createAgent({ messenger, fetch, log = console, now = () => Date.
   async function onRuntimeMessage(message) {
     switch (message?.type) {
       case 'refreshMatchers':
-        return exclusive(() => refreshMatchers({ force: true }));
+        return exclusive(async () => {
+          const result = await refreshMatchers({ force: true });
+          await catchUp();
+          return result;
+        });
       case 'backfill':
         return exclusive(() => backfill());
       case 'status':
@@ -520,6 +589,18 @@ export function createAgent({ messenger, fetch, log = console, now = () => Date.
     }
   }
 
+  /** A folder's id is its path: after a rename or a move the add-on has to follow it. */
+  async function onFolderChanged(before, after) {
+    return exclusive(async () => {
+      const { options = {} } = await messenger.storage.local.get('options');
+      const ids = options.watchedFolderIds ?? [];
+      if (!ids.some((id) => id === before.id || id.startsWith(`${before.id}/`))) return;
+      const watchedFolderIds = ids.map((id) => (id === before.id || id.startsWith(`${before.id}/`) ? after.id + id.slice(before.id.length) : id));
+      await messenger.storage.local.set({ options: { ...options, watchedFolderIds } });
+      info(`A figyelt mappa új neve: ${after.path}`);
+    });
+  }
+
   /** Alarms do not come back by themselves when the add-on was switched off and on. */
   async function ensureAlarms() {
     const names = (await messenger.alarms.getAll()).map((a) => a.name);
@@ -527,5 +608,5 @@ export function createAgent({ messenger, fetch, log = console, now = () => Date.
     if (!names.includes(ALARM_MATCHERS)) messenger.alarms.create(ALARM_MATCHERS, { periodInMinutes: 15 });
   }
 
-  return { ensureAlarms, onStartup, onNewMail, onAlarm, onMenuClicked, onRuntimeMessage, backfill, flushOutbox, pollJobs, refreshMatchers, ensureTags };
+  return { ensureAlarms, onFolderChanged, onStartup, onNewMail, onAlarm, onMenuClicked, onRuntimeMessage, backfill, flushOutbox, pollJobs, refreshMatchers, ensureTags };
 }

@@ -164,14 +164,25 @@ test('outbox is capped at 500 items with a warning', async () => {
   assert.ok(logs.some(([level, text]) => level === 'warn' && text.includes('megtelt')));
 });
 
-test('422 from the exe (no rule matches) leaves the message untagged and out of the outbox', async () => {
-  const { fake, agent, exe } = await setup();
+test('422 from the exe: the letter waits for a rule, after three days it is marked', async () => {
+  let clock = Date.now();
+  const { fake, agent, exe } = await setup({ now: () => clock });
   await agent.onStartup();
   exe.state.submitOverride = () => ({ status: 422, body: { error: 'nincs' } });
-  const id = fake.addMessage({ folderId: INBOX, subject: 'Előrendelés' });
-  await fake.fireNewMail(INBOX, [id]);
-  assert.deepEqual(fake.tagsOf(id), []);
-  assert.equal(fake.local.outbox ?? undefined, undefined);
+  const [a, b] = [1, 2].map((n) => fake.addMessage({ folderId: INBOX, subject: `Előrendelés ${n}` }));
+  await fake.fireNewMail(INBOX, [a]);
+  assert.deepEqual(fake.tagNamesOf(a), []);
+  exe.state.submitOverride = null;
+  clock += 3_600_000;
+  await fake.fireAlarm(ALARM_POLL);
+  assert.deepEqual(fake.tagNamesOf(a), ['AI: sorban']);
+
+  exe.state.submitOverride = () => ({ status: 422, body: { error: 'nincs' } });
+  await fake.fireNewMail(INBOX, [b]);
+  clock += 4 * 86_400_000;
+  await fake.fireAlarm(ALARM_POLL);
+  assert.deepEqual(fake.tagNamesOf(b), ['AI: hiba']);
+  assert.deepEqual(fake.local.outbox, []);
 });
 
 test('duplicate answer (200) with a finished job sets the final tag directly', async () => {
@@ -269,8 +280,9 @@ test('new mail listener monitors all folders, so filtered mail moved out of the 
   assert.deepEqual(registration.args, [true]);
 });
 
-test('one unreadable message does not stop the others and is tried once more', async () => {
-  const { fake, agent, exe } = await setup();
+test('one unreadable message does not stop the others and is tried again for hours', async () => {
+  let clock = Date.now();
+  const { fake, agent, exe } = await setup({ now: () => clock });
   await agent.onStartup();
   const ids = [1, 2, 3].map((n) => fake.addMessage({ folderId: INBOX, subject: `Előrendelés ${n}` }));
   const read = fake.messenger.messages.listInlineTextParts;
@@ -279,6 +291,9 @@ test('one unreadable message does not stop the others and is tried once more', a
   assert.deepEqual((await fake.fireNewMail(INBOX, ids))[0], ['pending', 'accepted', 'accepted']);
   assert.equal(exe.submissions().length, 2);
 
+  await fake.fireAlarm(ALARM_MATCHERS);
+  assert.deepEqual(fake.tagNamesOf(ids[0]), []);
+  clock += 5 * 3_600_000;
   await fake.fireAlarm(ALARM_MATCHERS);
   assert.deepEqual(fake.tagNamesOf(ids[0]), ['AI: hiba']);
   assert.deepEqual(fake.local.pendingMatch, []);
@@ -349,3 +364,104 @@ for (const [name, tree, expected] of [
     assert.equal(exe.submissions()[0].body.bodyText, expected);
   });
 }
+
+test('a manual submission that no rule takes is visible', async () => {
+  const { fake, agent, exe } = await setup();
+  await agent.onStartup();
+  exe.state.submitOverride = () => ({ status: 422, body: { error: 'kikapcsolt szabály' } });
+  const id = fake.addMessage({ folderId: INBOX, subject: 'Levél' });
+  await fake.clickMenu(`${MENU_RULE_PREFIX}eloreendeles`, [id]);
+  assert.deepEqual(fake.tagNamesOf(id), ['AI: hiba']);
+  assert.match(fake.local.history[0].error, /kikapcsolt szabály/);
+});
+
+test('letters that came while the rule was missing are found when it is back', async () => {
+  const { fake, agent, exe } = await setup();
+  await agent.onStartup();
+  const { matchers } = exe.state;
+  Object.assign(exe.state, { matchers: [], rulesVersion: 'v2' });
+  await fake.fireAlarm(ALARM_POLL);
+  const id = fake.addMessage({ folderId: INBOX, subject: 'Előrendelés' });
+  await fake.fireNewMail(INBOX, [id]);
+  assert.equal(exe.submissions().length, 0);
+  Object.assign(exe.state, { matchers, rulesVersion: 'v3' });
+  await fake.fireAlarm(ALARM_POLL);
+  assert.equal(exe.submissions().length, 1);
+});
+
+test('the first search is made up for when the program was not reachable or the add-on was off', async () => {
+  const { fake, agent, exe } = await setup();
+  exe.state.down = true;
+  fake.addMessage({ folderId: INBOX, subject: 'Előrendelés tegnap', date: new Date(Date.now() - 86_400_000) });
+  await agent.onStartup();
+  assert.match((await agent.backfill()).reason, /nincs szabálylista/);
+  exe.state.down = false;
+  await fake.fireAlarm(ALARM_POLL);
+  assert.equal(exe.submissions().filter((s) => s.body).length, 1);
+
+  fake.local.options.enabled = false;
+  await fake.fireNewMail(INBOX, [fake.addMessage({ folderId: INBOX, subject: 'Előrendelés ma' })]);
+  assert.equal(exe.submissions().length, 1);
+  fake.local.options.enabled = true;
+  await fake.fireAlarm(ALARM_POLL);
+  assert.equal(exe.submissions().length, 2);
+});
+
+test('every copy of a letter gets the final tag', async () => {
+  const { fake, agent, exe } = await setup();
+  await agent.onStartup();
+  const ids = [INBOX, ORDERS].map((folderId) => fake.addMessage({ folderId, subject: 'Előrendelés', headerMessageId: 'x@y' }));
+  await fake.fireNewMail(INBOX, ids);
+  exe.advance('done');
+  await fake.fireAlarm(ALARM_POLL);
+  assert.deepEqual(ids.map((id) => fake.tagNamesOf(id)), [['AI: kész'], ['AI: kész']]);
+});
+
+test('a job the program has lost is submitted again, a stranger on the port changes nothing', async () => {
+  const { fake, agent, exe } = await setup();
+  await agent.onStartup();
+  const id = fake.addMessage({ folderId: INBOX, subject: 'Előrendelés' });
+  await fake.fireNewMail(INBOX, [id]);
+  exe.state.jobs.clear();
+  await agent.pollJobs();
+  assert.equal(exe.submissions().length, 2);
+  assert.deepEqual(Object.keys(fake.local.openJobs), ['job-2']);
+});
+
+test('the rule chosen by hand replaces the letter waiting in the outbox', async () => {
+  const { fake, agent, exe } = await setup();
+  await agent.onStartup();
+  exe.state.down = true;
+  const id = fake.addMessage({ folderId: INBOX, subject: 'Előrendelés' });
+  await fake.fireNewMail(INBOX, [id]);
+  await fake.clickMenu(`${MENU_RULE_PREFIX}arajanlat`, [id]);
+  assert.deepEqual(fake.local.outbox.map((e) => e.payload.ruleId), ['arajanlat']);
+  assert.deepEqual({ ...(await agent.backfill()) }, { scanned: 1, submitted: 0, queued: 0, rejected: 0 });
+});
+
+test('a watched folder is followed when it is renamed', async () => {
+  const { fake, agent } = await setup({ options: { watchedFolderIds: [ORDERS] } });
+  await agent.onFolderChanged({ id: ORDERS }, { id: 'account1://INBOX/Uj', path: '/INBOX/Uj' });
+  assert.deepEqual(fake.local.options.watchedFolderIds, ['account1://INBOX/Uj']);
+});
+
+const hidden = (partName, type, bytes) => ({ contentType: type.split(';')[0], partName, name: '', headers: { 'content-type': [type], 'content-id': ['<2@example.com>'] }, bytes });
+for (const [name, tree, expected] of [
+  ['text with a Content-ID is read as a file', multi('mixed', hidden('1', 'text/html; charset="iso-8859-2"', new Uint8Array([60, 112, 62, 49, 48, 32, 100, 98, 32, 0xfb, 60, 47, 112, 62])), plain('Ez a levél vírusmentes.')), '10 db ű\n\nEz a levél vírusmentes.'],
+  ['a third version does not double the order', multi('alternative', plain('10 db feeder bot, 20 db horog'), html('<p>KÜLSŐ LEVÉL</p><p>10 db feeder bot, 20 db horog</p>'), { contentType: 'text/x-amp-html', body: '<p>10 db feeder bot</p>' }), '10 db feeder bot, 20 db horog'],
+  ['the fuller version is taken', multi('alternative', plain('Új rendelés. 10 db feeder bot. További tételek a HTML változatban.'), html('<p>10 db feeder bot 20 db horog 12 5 db kosár 30 g</p>')), '10 db feeder bot 20 db horog 12 5 db kosár 30 g'],
+]) {
+  test(name, async () => {
+    const { fake, agent, exe } = await setup();
+    await agent.onStartup();
+    await fake.fireNewMail(INBOX, [fake.addMessage({ folderId: INBOX, subject: 'Előrendelés', tree })]);
+    assert.equal(exe.submissions()[0].body.bodyText, expected);
+  });
+}
+
+test('two versions that each say more go in together, marked', async () => {
+  const { fake, agent, exe } = await setup();
+  await agent.onStartup();
+  await fake.fireNewMail(INBOX, [fake.addMessage({ folderId: INBOX, subject: 'Előrendelés', tree: multi('alternative', plain('10 db bot, 3 db orsó'), html('<p>10 db bot, 7 db horog</p>')) })]);
+  assert.match(exe.submissions()[0].body.bodyText, /3 db orsó[\s\S]*\[EfMailAgent: a levél egyszerű és formázott szövege eltér[\s\S]*7 db horog/);
+});

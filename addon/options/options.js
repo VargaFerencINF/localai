@@ -59,6 +59,17 @@ async function renderFolders(selected) {
     container.append(label);
   }
   if (!usable.length) container.textContent = 'Nincs elérhető mappa.';
+  // Kept until somebody decides: the account may only be away for now.
+  for (const id of selected.filter((s) => !folders.some((f) => f.id === s))) {
+    const label = document.createElement('label');
+    label.className = 'status error';
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.value = id;
+    box.checked = true;
+    label.append(box, document.createTextNode(`${id.replace(/^[^:]*:\/\//, '')} (ez a mappa már nincs meg, nem figyelem)`));
+    container.append(label);
+  }
 }
 
 async function renderHistory() {
@@ -138,7 +149,13 @@ $('rescan').addEventListener('click', async () => {
   setStatus($('rescan-result'), 'Keresés…');
   const result = await messenger.runtime.sendMessage({ type: 'backfill' }).catch(() => null);
   await renderHistory();
-  if (result) setStatus($('rescan-result'), `Átnézve: ${result.scanned} levél, beküldve: ${result.submitted}.`, 'ok');
+  if (result?.reason) setStatus($('rescan-result'), result.reason, 'warn');
+  else if (result) {
+    const notes = [`Átnézve: ${result.scanned} levél, beküldve: ${result.submitted}.`];
+    if (result.queued) notes.push(`${result.queued} levél a kimenő sorban vár, mert a program nem érhető el, vagy most nincs rá szabály.`);
+    if (result.rejected) notes.push(`${result.rejected} levél nem küldhető be, az okot az előzmények mutatják.`);
+    setStatus($('rescan-result'), notes.join(' '), result.rejected || result.queued ? 'warn' : 'ok');
+  }
   else setStatus($('rescan-result'), 'A keresés nem sikerült. Fut az EfMailAgent?', 'error');
 });
 

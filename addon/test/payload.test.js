@@ -89,3 +89,7 @@ test('several text parts are all kept, the HTML version of the same text is not 
 test('accented HTML letters are decoded without Thunderbird\'s own converter', () => {
   assert.equal(htmlToText('<p>K&eacute;rn&eacute;nk h&aacute;rom &Uacute;sz&oacute;t &ndash; 2&euro;, &#337;szi</p>'), 'Kérnénk három Úszót – 2€, őszi');
 });
+
+test('impossible and Windows character codes do not break the letter', () => {
+  assert.equal(htmlToText('<p>10 db &#9999999999; horog, 5&#150;10, 10&frac34;</p>'), '10 db horog, 5–10, 10¾');
+});

@@ -2,7 +2,6 @@
 // can assert on them. Behaviour follows the documented MV3 API (Thunderbird 128+): MessageList pagination with
 // continueList, messages.tags.*, folders.query/get, storage.managed rejecting when no policy is set, etc.
 import { readFileSync } from 'node:fs';
-import { collectInlineTextParts } from '../src/core/payload.js';
 
 function createEvent(name, calls) {
   const listeners = [];
@@ -22,6 +21,13 @@ function createEvent(name, calls) {
       return listeners.length;
     },
   };
+}
+
+/** Like the real listInlineTextParts: every text/* part with a body, not only plain and HTML. */
+function listAllText(part, result = []) {
+  if (/^text\//i.test(part.contentType ?? '') && typeof part.body === 'string') result.push({ contentType: part.contentType, content: part.body });
+  for (const child of part.parts ?? []) listAllText(child, result);
+  return result;
 }
 
 const clone = (value) => (value === undefined ? undefined : structuredClone(value));
@@ -140,11 +146,16 @@ export function createFakeMessenger({ managed = null, pageSize = 100, withConver
       async listInlineTextParts(id) {
         record('messages.listInlineTextParts', id);
         const entry = messages.get(id);
-        if (entry.tree) return collectInlineTextParts(entry.tree);
+        if (entry.tree) return listAllText(entry.tree);
         const parts = [];
         if (entry.text !== null) parts.push({ contentType: 'text/plain', content: entry.text });
         if (entry.html !== null) parts.push({ contentType: 'text/html', content: entry.html });
         return parts;
+      },
+      async getAttachmentFile(id, partName) {
+        record('messages.getAttachmentFile', id, partName);
+        const find = (part) => (part.partName === partName ? part : (part.parts ?? []).map(find).find(Boolean));
+        return new Blob([find(messages.get(id).tree).bytes]);
       },
       async listAttachments(id) {
         record('messages.listAttachments', id);
