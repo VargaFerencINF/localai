@@ -970,3 +970,30 @@ The rule loader refuses constructs JavaScript lacks (`(?i)`, `(?>`, `\\A`, `\\z`
 
 ### D-1229 Broken connection is not an outage
 If a paid provider's connection breaks after the request went out, it counts as an attempt with an estimated cost, like a timeout.
+
+### D-1230 What counts as the same word (replaces the similarity rules of D-1221 and D-1226)
+Only: endings, a dotted abbreviation or one from the list in `MasterText.Spellings`, the head of a compound when the list has the
+longer word, a doubled letter, and a typo in words of seven letters or more. Everything else that looks alike is a candidate.
+- The text is searched as written and with the compounds of the list; each item keeps its better result.
+- Only another item that fits every word blocks an item; an item named exactly beats one with a longer name.
+- A number without a unit is compared with the size in the name first ("10-es" with "4-es", not with "10 cm").
+- A number of a kind the name lacks (breaking strength) does not contradict a code.
+
+### D-1231 Stored rows are written without a new AI call
+A letter whose rows were read but not written (CSV error, "Sorok újbóli kiírása") is exported from `parsed_rows`. To read it again
+with a changed prompt, the rows have to be in the CSV first, or the letter submitted again.
+
+### D-1232 The queue waits for the output folder
+It is checked before every AI call. An unreachable folder does not stop the start of the program either.
+
+### D-1233 Two versions of a letter
+The add-on compares numbers and quantity words of the plain and the HTML version. One is sent if it has everything; otherwise both,
+separated by a fixed line (`BOTH_VERSIONS` in payload.js, `BothVersions` in JobProcessor.cs) that marks the rows for review. The API
+is unchanged.
+
+### D-1234 The path of claude.exe is not editable in the UI of the service
+With the token, any program could otherwise be started as LocalSystem.
+
+### D-1235 Settings are saved key by key
+A save writes only what it changes, so values edited in the file meanwhile stay. Prices are read apart from the configuration system,
+which splits model names at ':' and refuses two spellings.

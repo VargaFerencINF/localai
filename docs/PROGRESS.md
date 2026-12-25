@@ -465,3 +465,7 @@
 ## 1.8.1: second review with three agents (2026-12-24)
 - 43 findings fixed (`docs/HIBAK_1.8.1.md`). 823 C# tests, 101 add-on tests, 79 UI checks. No real AI call was made.
 - Not verified: installer and service changes (C-7, C-8) on a real Windows beyond CI, add-on in a real Thunderbird.
+
+## 1.9.0: five reviews of 1.8.1 (2026-12-25)
+- 69 findings fixed (`docs/hibak-1.8.1/`), 9 of the unconfirmed ones too. 871 C# tests, 113 add-on tests, 86 UI checks.
+- No real AI call was made. Not verified: real Thunderbird 140, installer and service changes on Windows beyond CI.

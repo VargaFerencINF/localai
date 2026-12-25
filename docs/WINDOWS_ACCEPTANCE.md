@@ -238,3 +238,11 @@ Valódi Thunderbirddel, valódi helyi modellel, a v1.0.0 telepítővel.
 - [ ] Több levél kijelölése, „Küldés AI feldolgozásra”: mind bekerül.
 - [ ] `install-service --account … --password …` futó szolgáltatásnál: utána a szolgáltatás az új fiókkal fut.
 - [ ] A telepítőben megadott külön fiókkal a szolgáltatás elindul (ha 1069-es hibát ad, hiányzik a bejelentkezési jog).
+
+## 1.9.0
+
+- [ ] Thunderbird 140: Microsoft 365-ről küldött „Előrendelés” levél szövege bekerül.
+- [ ] Hálózati kimeneti mappa leválasztva: a program elindul, a levelek várnak, a mappa visszatérése után feldolgozódnak.
+- [ ] Más mappából futó `EfMailAgent.exe` mellett telepítve a szolgáltatás elindul.
+- [ ] Nem induló szolgáltatásnál a telepítő záró oldala ezt írja.
+- [ ] Helyi fiókkal (`.\felhasznalo`) telepítve a szolgáltatás tud írni az adatmappába.

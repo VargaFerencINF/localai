@@ -968,7 +968,7 @@ try {
     const more = page.waitForRequest((r) => r.url().includes('limit=150'));
     await page.click('text=Továbbiak betöltése');
     await more;
-    await page.unroute('**/admin/api/overview', { behavior: 'ignoreErrors' }).catch(() => {});
+    await page.unroute('**/admin/api/overview');
   });
 
   await check('a listában átkapcsolt szabályt a nyitott rule.yaml mentése nem kapcsolja vissza', async () => {
@@ -1074,6 +1074,89 @@ try {
     assert(await page.isVisible('#drawer'), 'a panelen belüli kattintás bezárta');
     await page.mouse.click(100, 500);
     await page.waitForSelector('#drawer', { state: 'hidden' });
+  });
+
+  await check('elérhetetlen CSV-mappa: az Áttekintés megmondja, és a levelek várnak', async () => {
+    const json = { outputProblem: 'A CSV kimeneti mappája most nem érhető el: X' };
+    await page.route('**/admin/api/overview', async (route) => { const response = await route.fetch(); await route.fulfill({ response, json: { ...(await response.json()), ...json } }).catch(() => {}); });
+    await page.click('.overview-header button');
+    await page.waitForSelector('#output-banner');
+    assert((await page.textContent('#page h1')).includes('A feldolgozás áll'), 'a főcím megnyugtat');
+    await page.unroute('**/admin/api/overview');
+    await page.click('.overview-header button');
+    await page.waitForSelector('#output-banner', { state: 'detached' });
+  });
+  await check('változatlan adatnál a frissítés nem veszi el a kijelölt szöveget', async () => {
+    await page.evaluate(() => getSelection().selectAllChildren(document.querySelector('.station .value')));
+    await page.evaluate(() => getSelection().selectAllChildren(document.querySelector('.station .value')));
+    const refreshed = page.waitForResponse((r) => r.url().includes('/admin/api/overview'));
+    await page.evaluate(() => document.querySelector('.overview-header button').click());
+    await refreshed;
+    await page.waitForTimeout(200);
+    assert((await page.evaluate(() => getSelection().toString())).length > 0, 'a kijelölés eltűnt');
+  });
+  await check('Mégse a „nincs mentve” kérdésnél: a Vissza gomb utána is az előző oldalra visz', async () => {
+    await go(page, '#/naplo');
+    await go(page, '#/beallitasok');
+    await page.fill('#set-timeout', '302');
+    dialogAnswers.push(false);
+    await page.goBack();
+    await page.waitForTimeout(400);
+    assert(page.url().endsWith('#/beallitasok') && await page.inputValue('#set-timeout') === '302', `elhagyta az oldalt: ${page.url()}`);
+    await page.goBack();
+    await until(() => page.url().endsWith('#/naplo'), 'nem a Naplóra jutott');
+    await page.waitForSelector('.log');
+  });
+  await check('a Kapcsolat tesztelése a mező nevével szól hibás számnál', async () => {
+    await go(page, '#/beallitasok');
+    await page.fill('#set-timeout', '');
+    await page.click('#test-llm');
+    await until(async () => (await page.textContent('#provider-section')).includes('„Időkorlát (mp)”: írj be egy számot'), 'nincs érthető hiba');
+  });
+  await check('futó teszt eredménye és a választott szabály megmarad oldalváltás után', async () => {
+    await go(page, '#/tesztkonzol');
+    const last = await page.locator('#test-rule option').last().getAttribute('value');
+    await page.selectOption('#test-rule', last);
+    await page.fill('#test-body', 'Kérünk 10 db botot.');
+    await page.route('**/admin/api/test', async (route) => { await new Promise((r) => setTimeout(r, 900)); await route.continue().catch(() => {}); });
+    await page.click('#test-run');
+    await page.waitForTimeout(100);
+    await page.evaluate(() => { location.hash = '#/naplo'; });
+    await page.waitForSelector('.log');
+    await page.evaluate(() => { location.hash = '#/tesztkonzol'; });
+    await page.waitForSelector('#test-rule');
+    assert(await page.inputValue('#test-rule') === last, 'másik szabályra állt');
+    await until(async () => /Eredmény|Az AI nem válaszolt/.test(await page.textContent('.split-test')), 'az eredmény elveszett');
+    assert(await page.isEnabled('#test-run'), 'a gomb tiltva maradt');
+    await page.unroute('**/admin/api/test');
+  });
+  await check('kapcsolás a mentés alatt: a szabály kikapcsolva marad, a szöveg is ezt mutatja', async () => {
+    await go(page, '#/szabalyok/reklamacio');
+    const editor = page.locator('textarea.code');
+    await editor.waitFor();
+    if (!(await page.isChecked('.rule-item:has-text("Reklamáció") input'))) await page.click('.rule-item:has-text("Reklamáció") .switch');
+    await until(async () => (await editor.inputValue()).includes('enabled: true'), 'nincs bekapcsolva');
+    await page.route('**/file?path=rule.yaml', async (route) => { if (route.request().method() === 'PUT') await new Promise((r) => setTimeout(r, 700)); await route.continue(); });
+    await editor.press('Control+End');
+    await editor.pressSequentially('\n# lassú');
+    await editor.press('Control+s');
+    await page.click('.rule-item:has-text("Reklamáció") .switch');
+    await until(async () => (await editor.inputValue()).includes('enabled: false'), 'a szöveg nem követte', 5000);
+    await page.unroute('**/file?path=rule.yaml');
+    await page.waitForTimeout(300);
+    const text = await page.evaluate(async () => (await (await fetch('/admin/api/rules/reklamacio/file?path=rule.yaml')).json()).content);
+    assert(text.includes('enabled: false') && text.includes('# lassú'), 'a fájlban más áll');
+  });
+  await check('telefonon a rendelés tételeinél látszik a mennyiség és az állapot', async () => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await go(page, '#/attekintes');
+    await page.locator('tbody tr .open-letter').first().click();
+    await page.waitForSelector('#drawer .order td[data-label="Állapot"]');
+    const right = await page.locator('#drawer .order td').evaluateAll((cells) => Math.max(...cells.map((c) => c.getBoundingClientRect().right)));
+    assert(right <= 391, `kilóg: ${right}`);
+    await shot(page, '17-telefon-rendeles');
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({ width: 1440, height: 900 });
   });
 
   await section('14. Kijelentkezés és kilépés');

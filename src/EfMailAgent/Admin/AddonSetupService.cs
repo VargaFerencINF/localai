@@ -104,7 +104,9 @@ public sealed class AddonSetupService(EffectiveSettings settings, IElevationChec
         if (CanInstallDirectly)
         {
             var result = AddonSelfHealService.CreateInstaller(settings).Install(new InstallOptions());
-            return Describe(result.ExitCode, result.Messages);
+            // The hint about the command line option means nothing on this page.
+            return Describe(result.ExitCode, [.. result.Messages.Select(m => m.Contains("--thunderbird-dir", StringComparison.Ordinal)
+                ? "A Thunderbird nem található ezen a gépen. Telepítsd, majd próbáld újra." : m)]);
         }
 
         var code = await elevatedRunner.RunElevatedAsync(["install-addon", "--data-dir", settings.DataDirectory.Path], cancellationToken);

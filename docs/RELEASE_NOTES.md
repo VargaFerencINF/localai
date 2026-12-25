@@ -1,5 +1,39 @@
 # EfMailAgent kiadási megjegyzések
 
+## 1.9.0 (2026-12-25)
+
+**Hibajavító kiadás, frissíteni ajánlott.** Öt külön átvizsgálás 69 hibát talált, ez a kiadás mindet javítja. A lista:
+`docs/hibak-1.8.1/README.md`. Az API és a CSV oszlopai nem változtak.
+
+**Rendelések kiolvasása:**
+
+- Cikket csak akkor fogad el a program, ha a leírás tényleg arra a cikkre illik. A „merítő” nem lesz merítőnyél, a „zöld”
+  nem lesz „Gold”, a „10-es horog” nem kap 4-es horgot.
+- Ha a sorban két cikkszám áll („MK-30 helyett MK-40”), te döntesz, a program mindkettőt felsorolja.
+- Az „5,10,15” nem lesz 51 015 darab. A „feb.” és „márc.” is érthető dátum.
+- Több hétköznapi méretet ért: „360-as bot”, „25-ös zsinór”, „fél kilós”, „30 l”, „1 000 m”.
+
+**Nem marad ki rendelés:**
+
+- A Thunderbird 140 egyes levelek szövegét mellékletnek hitte, ezeket a bővítmény most beolvassa.
+- Ha egy szabály épp hibás vagy ki van kapcsolva, a közben érkező leveleket a bővítmény később pótolja.
+- Ha egy levél két változata eltér, mindkettő bekerül, és a levél „ellenőrzendő” lesz.
+
+**Kimeneti mappa és költség:**
+
+- Ha a CSV mappája nem érhető el, a program elindul, a levelek várnak, és nem indul fizetős AI-hívás.
+- CSV-hiba után az újrafuttatás a már kiolvasott sorokat írja ki, új AI-hívás nélkül. A „Sorok újbóli kiírása” is így működik.
+- Megszakadt és leállított fizetős hívás is beleszámít a havi plafonba, és a „Kapcsolat tesztelése” is figyeli a plafont.
+- Az Excelben nyitva hagyott fájlra csak az első levél vár, a többi azonnal a tartalék fájlba kerül.
+
+**Beállítások és felület:**
+
+- A `http://` nélkül beírt AI-cím nem állítja le a programot; aki ebbe már beleesett, annál a frissítés megoldja.
+- Hibás beállításfájlnál a program megmondja a sort és a jó mentés helyét. A kézzel átírt értéket a felület nem írja vissza.
+- Telefonon a rendelés tételei egymás alatt látszanak, mennyiséggel és állapottal. A futó teszt eredménye megmarad.
+
+**Szolgáltatásként futó programnál** a claude.exe helyét biztonsági okból csak az `appsettings.json` fájlban lehet átírni.
+
 ## 1.8.1 (2026-12-24)
 
 **Hibajavító kiadás, frissíteni ajánlott.** Újabb átvizsgálás 43 hibát talált, köztük néhányat, amit az 1.8.0 hozott.

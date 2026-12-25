@@ -1,6 +1,6 @@
 # Az 1.8.1 hibái: összesítő
 
-Készült: 2026-12-24, öt külön átvizsgálásból. **Még egyik hiba sincs javítva.** A részletek (előidézés, hely a kódban,
+Készült: 2026-12-24, öt külön átvizsgálásból. **Az 1.9.0 mind a 69 hibát javítja.** A részletek (előidézés, hely a kódban,
 javaslat) a táblázatból megnyitható fájlokban vannak.
 
 | Terület | Súlyos | Közepes | Kicsi | Összesen |

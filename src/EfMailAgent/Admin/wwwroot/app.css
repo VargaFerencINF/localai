@@ -172,6 +172,12 @@ table.jobs col.c-date { width: 150px; }
 table.jobs col.c-rows { width: 96px; }
 table.jobs col.c-status { width: 190px; }
 table.jobs td, table.jobs th { padding-right: 28px; }
+table.perf { table-layout: fixed; min-width: 640px; }
+table.perf col.c-date { width: 128px; }
+table.perf col.c-model { width: 130px; }
+table.perf col.c-time { width: 92px; }
+table.perf col.c-speed { width: 92px; }
+table.perf col.c-tokens { width: 116px; }
 table.jobs .open-letter { font-size: 1.08rem; font-weight: 680; }
 .open-letter, .open-letter:hover, .open-rule, .open-rule:hover { padding: 0; border: 0; border-radius: 0; background: none; color: inherit; text-align: left; font-size: inherit; line-height: inherit; }
 .row.more { padding: 20px 0; }
@@ -189,6 +195,16 @@ table.jobs .open-letter { font-size: 1.08rem; font-weight: 680; }
 .order .item { min-width: 220px; }
 .order .row-state { min-width: 200px; }
 .order .row-state .small { margin-top: 3px; }
+@media (max-width: 700px) {
+  /* One card per item: a table scrolled sideways would hide the quantity and the reason. */
+  .order table, .order tbody, .order tr, .order td { display: block; }
+  .order thead { display: none; }
+  .order tr { padding: 14px 0; border-bottom: 1px solid var(--border); }
+  .order td, .order td.num { display: grid; grid-template-columns: 104px minmax(0, 1fr); column-gap: 12px; border: 0; padding: 3px 0; text-align: left; white-space: normal; }
+  .order td::before { content: attr(data-label); color: var(--muted); font-size: 0.92rem; grid-row: 1 / span 9; }
+  .order td > * { grid-column: 2; }
+  .order .item, .order .row-state { min-width: 0; }
+}
 tr.row-review td { background: color-mix(in srgb, var(--warn-soft) 60%, transparent); }
 tr.row-review td:first-child { box-shadow: -12px 0 0 color-mix(in srgb, var(--warn-soft) 60%, transparent); }
 .candidates { margin: 6px 0 0; padding: 0; list-style: none; font-size: 0.9rem; }
@@ -216,7 +232,7 @@ dl.meta dd { margin: 0; overflow-wrap: anywhere; }
 .rule-item { display: flex; gap: 12px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--border); cursor: pointer; }
 .rule-item:hover .open-rule { text-decoration: underline; text-underline-offset: 3px; }
 .rule-item .title { flex: 1; min-width: 0; }
-.rule-item .title .open-rule { display: block; font-weight: 560; overflow-wrap: anywhere; }
+.rule-item .title .open-rule { display: block; white-space: normal; font-weight: 560; overflow-wrap: anywhere; }
 .rule-item .title .badge { display: block; font-size: 0.9rem; }
 .rule-item.active { box-shadow: inset 4px 0 0 var(--float); padding-left: 16px; }
 .rule-item.active .open-rule { font-weight: 740; }
