@@ -16,6 +16,7 @@ public sealed partial class OrderMatcher(MasterDataStore store)
     public const string SeveralItems = "Több cikkre is illik.";
     public const string CodeUnknown = "A levélben szereplő cikkszám nincs a cikktörzsben.";
     public const string CodeContradicts = "A cikkszám és a leírás nem ugyanarra a cikkre illik.";
+    public const string SeveralCodes = "A sorban több cikkszám is áll.";
     public const string NoPartner = "A partner nincs a partnertörzsben.";
     public const string SeveralPartners = "Több partnerre is illik.";
     public const string PartialPartner = "A partner neve csak részben egyezik a törzzsel.";
@@ -45,7 +46,11 @@ public sealed partial class OrderMatcher(MasterDataStore store)
     }
 
     private static bool IsKnown(MasterList<MasterPartner> partners, string? sender) =>
-        sender is not null && Email().Matches(sender).LastOrDefault()?.Value is { } address && partners.Rows.Any(p => string.Equals(p.Email, address, StringComparison.OrdinalIgnoreCase));
+        sender is not null && Email().Matches(sender).LastOrDefault()?.Value is { } address && partners.Rows.Any(p => HasAddress(p, address));
+
+    /// <summary>One cell can hold several addresses.</summary>
+    private static bool HasAddress(MasterPartner partner, string address) =>
+        partner.Email is { } own && Email().Matches(own).Any(m => string.Equals(m.Value, address, StringComparison.OrdinalIgnoreCase));
 
     private static ExtractedRow Apply(ExtractedRow row, ItemMatch? partner, MasterList<MasterItem> items)
     {
@@ -68,6 +73,10 @@ public sealed partial class OrderMatcher(MasterDataStore store)
             if (match.Code is not null && Text(row, "mennyisegi_egyseg") is { } unit && items.IndexOfCode(match.Code) is { } found
                 && items.Rows[found].Unit is { } own && OtherUnit(unit, own))
                 reasons.Add($"Más egységben rendelték ({unit}), mint ahogy a cikk a törzsben szerepel ({own}).");
+            // Without a unit in the letter the item is ordered in its own one.
+            if (match.Code is not null && Text(row, "mennyisegi_egyseg") is null && Quantity(row) % 1 is not (null or 0)
+                && items.IndexOfCode(match.Code) is { } ordered && IsWholeUnit(items.Rows[ordered].Unit))
+                reasons.Add(OrderExtraction.FractionalQuantity);
             candidates.AddRange(match.Candidates);
             if (match.Reason is not null)
                 reasons.Add(match.Reason);
@@ -81,7 +90,16 @@ public sealed partial class OrderMatcher(MasterDataStore store)
     public static ItemMatch FindItem(MasterList<MasterItem> items, string description, string? code, string? originalText, double? quantity = null)
     {
         string Show(int i) => $"{items.Rows[i].Code} ({items.Rows[i].Name})";
-        code ??= CodeInside(items, description, quantity) ?? CodeInside(items, originalText, quantity);
+        if (code is null)
+        {
+            var written = CodesInside(items, description, quantity);
+            if (written.Count == 0)
+                written = CodesInside(items, originalText, quantity);
+            var different = written.Select(c => items.IndexOfCode(c)!.Value).Distinct().ToList();
+            if (different.Count > 1) // "MK-30 helyett MK-40"
+                return new ItemMatch(null, [.. different.Take(MaxCandidates).Select(Show)], SeveralCodes);
+            code = written.FirstOrDefault();
+        }
         var text = code is null ? description : Without(description, code);
         var parts = MasterText.Split(text);
         var hits = Best(items.Names.Find(parts));
@@ -97,8 +115,13 @@ public sealed partial class OrderMatcher(MasterDataStore store)
 
         if (hits.Count == 0)
             return new ItemMatch(null, [], NoItem);
-        if (hits.Count == 1 && hits[0] is { Complete: true, Score: >= AcceptScore })
-            return new ItemMatch(items.Rows[hits[0].Index].Code, [], null);
+        // Only another item that fits every word makes it ambiguous; the item named exactly beats one with a longer name.
+        // "horog 12-es" does not say whether barbless is meant, so that one counts as well; "karfás szék" does say it.
+        var fitting = hits.Where(h => h.Complete || h.Score > hits[0].Score - 0.0001).ToList();
+        if (fitting.Count > 1 && fitting.Count(h => h.Whole) == 1)
+            fitting = [fitting.Single(h => h.Whole)];
+        if (fitting.Count == 1 && fitting[0].Complete && fitting[0].Score >= AcceptScore)
+            return new ItemMatch(items.Rows[fitting[0].Index].Code, [], null);
         return new ItemMatch(null, [.. hits.Take(MaxCandidates).Select(h => Show(h.Index))], hits.Count == 1 ? "A leírás csak részben illik a cikkre." : SeveralItems);
     }
 
@@ -109,7 +132,7 @@ public sealed partial class OrderMatcher(MasterDataStore store)
         string Show(int i) => $"{partners.Rows[i].Code} ({partners.Rows[i].Name})";
 
         var address = sender is null ? null : Email().Matches(sender).LastOrDefault()?.Value;
-        var byEmail = address is null ? [] : partners.Rows.Select((p, i) => (p, i)).Where(p => string.Equals(p.p.Email, address, StringComparison.OrdinalIgnoreCase)).Select(p => p.i).ToList();
+        var byEmail = address is null ? [] : partners.Rows.Select((p, i) => (p, i)).Where(p => HasAddress(p.p, address)).Select(p => p.i).ToList();
         var hits = name is null ? [] : Best(partners.Names.Find(MasterText.WithoutLegalForm(name)));
         var byCode = partners.IndexOfCode(code);
 
@@ -145,17 +168,21 @@ public sealed partial class OrderMatcher(MasterDataStore store)
         return [.. hits.Where(h => h.Score > least)];
     }
 
-    /// <summary>A known item code written in the text although the model did not report one.</summary>
-    private static string? CodeInside(MasterList<MasterItem> items, string? text, double? quantity)
+    /// <summary>The known item codes written in the text although the model did not report one, the longest reading first.</summary>
+    private static List<string> CodesInside(MasterList<MasterItem> items, string? text, double? quantity)
     {
+        var found = new List<string>();
         if (text is null)
-            return null;
+            return found;
         // Codes are also written with spaces: "NF 360 80".
         var words = Regex.Split(text, @"[\s,;()|]+").Where(w => w.Length > 0).ToArray();
+        var used = new bool[words.Length];
         for (var length = Math.Min(4, words.Length); length > 0; length--)
         {
             for (var start = 0; start + length <= words.Length; start++)
             {
+                if (used.AsSpan(start, length).Contains(true))
+                    continue;
                 var part = string.Join(' ', words, start, length);
                 // "KM-025 150 tekercs" is 150 rolls, not the item KM-025-150.
                 // The same number once more ("HF 12, 12 csomag") is the quantity, so the first one belongs to the code.
@@ -163,10 +190,13 @@ public sealed partial class OrderMatcher(MasterDataStore store)
                     && (last == quantity && words.Count(w => w == words[start + length - 1]) == 1 || start + length < words.Length && CanonicalUnit(words[start + length]) is not null))
                     continue;
                 if (MasterText.Code(part) is { Length: >= 4 } code && code.Any(char.IsDigit) && char.IsLetter(code[0]) && items.IndexOfCode(part) is not null)
-                    return part;
+                {
+                    found.Add(part);
+                    used.AsSpan(start, length).Fill(true);
+                }
             }
         }
-        return null;
+        return found;
     }
 
     private static string Without(string text, string code)

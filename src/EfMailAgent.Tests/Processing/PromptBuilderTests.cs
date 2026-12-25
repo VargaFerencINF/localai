@@ -152,4 +152,14 @@ public class PromptBuilderTests
         Assert.Null(OriginalSenderDetector.Detect(body, "Vevő <vevo@example.com>", "RE: Előrendelés"));
         Assert.NotNull(OriginalSenderDetector.Detect(body, "Kolléga <kollega@example.com>", "FW: Előrendelés"));
     }
+
+    [Fact]
+    public void Colleague_without_an_address_and_our_own_mailbox_are_not_the_customer()
+    {
+        const string chain = "From: Kiss Péter\nSent: 1\n\nFrom: Fogas <info@fogas.example.com>\nSent: 2\n";
+        Assert.Equal("Fogas <info@fogas.example.com>", OriginalSenderDetector.Detect(chain, "iroda@sajat.example.com", "FW: x"));
+        const string answer = "Kérünk 5 botot.\n\nFrom: Iroda <iroda@sajat.example.com>\nSent: 1\n";
+        Assert.Null(OriginalSenderDetector.Detect(answer, "vevo@vevo.example.com", "Előrendelés március", ["rendeles@sajat.example.com"]));
+        Assert.Null(OriginalSenderDetector.Detect(answer, "vevo@vevo.example.com", "[EXT] Re: Előrendelés"));
+    }
 }

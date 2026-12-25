@@ -352,7 +352,7 @@ public sealed class JobProcessor(
         + "Ne találj ki új adatot; ami nem szerepel egyértelműen az e-mailben, annak az értéke null.";
 
     public static PromptInput ToPromptInput(Job job) =>
-        new(job.Sender, job.Subject, job.ReceivedAt, job.BodyText, job.AttachmentNames);
+        new(job.Sender, job.Subject, job.ReceivedAt, job.BodyText, job.AttachmentNames, job.Recipients is null ? null : [job.Recipients]);
 
     private LlmRequest CreateRequest(Rule rule, IReadOnlyList<LlmMessage> messages, JsonObject schema, PromptInput input, Job? job)
     {

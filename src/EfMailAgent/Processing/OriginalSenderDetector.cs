@@ -28,14 +28,14 @@ public static partial class OriginalSenderDetector
     private static partial Regex MailtoRegex();
 
     // "Re:", "Vá:", "Válasz:": an answer, not a forwarded letter.
-    [GeneratedRegex(@"^\s*(?:re|vá|válasz|aw)\s*(?:\[\d+\])?\s*:", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^\s*(?:\[[^\]]*\]\s*)*(?:re|vá|válasz|aw)\s*(?:\[\d+\])?\s*:", RegexOptions.IgnoreCase)]
     private static partial Regex ReplyRegex();
 
     [GeneratedRegex(@"^[ \t>]*-{2,}[ \t]*(?:Továbbított|Forwarded|Weitergeleitete)", RegexOptions.IgnoreCase | RegexOptions.Multiline)]
     private static partial Regex ForwardMarkerRegex();
 
     /// <summary>In an answer to our own letter the quoted sender is us; the customer is the one who wrote the answer.</summary>
-    public static string? Detect(string? body, string? forwarderAddress, string? subject = null)
+    public static string? Detect(string? body, string? forwarderAddress, string? subject = null, IReadOnlyCollection<string>? recipients = null)
     {
         if (string.IsNullOrWhiteSpace(body) || ReplyRegex().IsMatch(subject ?? "") && !ForwardMarkerRegex().IsMatch(body))
             return null;
@@ -50,7 +50,7 @@ public static partial class OriginalSenderDetector
                 continue;
 
             var value = Clean(match.Groups["value"].Value);
-            if (value.Length > 0)
+            if (value.Length > 0 && !IsOurs(value, forwarderAddress, recipients))
                 candidates.Add(value);
         }
 
@@ -60,11 +60,23 @@ public static partial class OriginalSenderDetector
         var internalDomain = Domain(forwarderAddress);
         if (internalDomain is not null)
         {
-            var external = candidates.FirstOrDefault(c => !string.Equals(Domain(c), internalDomain, StringComparison.OrdinalIgnoreCase));
+            // Outlook shows a colleague by name only, so somebody with an address goes first.
+            var external = candidates.FirstOrDefault(c => Domain(c) is { } domain && !string.Equals(domain, internalDomain, StringComparison.OrdinalIgnoreCase))
+                           ?? candidates.FirstOrDefault(c => Domain(c) is null);
             if (external is not null)
                 return external;
         }
         return candidates[^1];
+    }
+
+    /// <summary>The quoted sender is the one the letter was sent to: the customer answers us, whatever the subject says.</summary>
+    private static bool IsOurs(string quoted, string? sender, IReadOnlyCollection<string>? recipients)
+    {
+        if (recipients is null || EmailRegex().Match(quoted) is not { Success: true } address)
+            return false;
+        var domain = Domain(quoted);
+        return recipients.Any(r => EmailRegex().Matches(r).Any(m => string.Equals(m.Value, address.Value, StringComparison.OrdinalIgnoreCase)))
+               || recipients.Any(r => string.Equals(Domain(r), domain, StringComparison.OrdinalIgnoreCase)) && !string.Equals(Domain(sender), domain, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>A sender line counts if a marker precedes it closely or another header line is right next to it.</summary>

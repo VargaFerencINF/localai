@@ -2,7 +2,7 @@ namespace EfMailAgent.MasterData;
 
 /// <summary>
 /// Complete: every word of the text is in the name, and the name has no "nélküli" that the text does not say.
-/// Whole: also the other way round, the text has every word of the name.
+/// Whole: also the other way round, the name says nothing that the text does not.
 /// </summary>
 public sealed record NameHit(int Index, double Score, bool Complete, bool Whole);
 
@@ -46,9 +46,21 @@ public sealed class NameIndex
 
     public IReadOnlyList<NameHit> Find(string text, int limit = 10) => Find(MasterText.Split(text), limit);
 
+    /// <summary>Searched as written and, if it differs, as the list spells its compounds; every entry keeps its better result.</summary>
     public IReadOnlyList<NameHit> Find(NameParts query, int limit = 10)
     {
-        query = query with { Words = Respell(query.Words) };
+        var respelled = Respell(query.Words);
+        IEnumerable<NameHit> hits = FindAsWritten(query);
+        if (!respelled.SequenceEqual(query.Words))
+        {
+            hits = hits.Concat(FindAsWritten(query with { Words = respelled })).GroupBy(h => h.Index)
+                .Select(g => g.OrderByDescending(h => h.Whole).ThenByDescending(h => h.Complete).ThenByDescending(h => h.Score).First());
+        }
+        return [.. hits.OrderByDescending(h => h.Score).ThenBy(h => h.Index).Take(limit)];
+    }
+
+    private List<NameHit> FindAsWritten(NameParts query)
+    {
         var words = query.Words.Distinct().ToArray();
         if (words.Length == 0)
             return [];
@@ -80,9 +92,10 @@ public sealed class NameIndex
             var score = sum / total;
             if (score >= MinScore && MeasuresFit(query, _entries[i]))
                 hits.Add(new NameHit(i, score, complete && (!_entries[i].Words.Contains(Negation) || words.Contains(Negation)),
-                    complete && _wordIds[i].All(id => similarities.Any(s => s[id] >= MasterText.SameWord))));
+                    complete && _wordIds[i].All(id => similarities.Any(s => s[id] >= MasterText.SameWord))
+                             && _entries[i].Measures.All(m => query.Measures.Any(m.Fits)) && _entries[i].Sizes.All(query.Sizes.Contains)));
         }
-        return [.. hits.OrderByDescending(h => h.Score).ThenBy(h => h.Index).Take(limit)];
+        return hits;
     }
 
     /// <summary>
@@ -133,7 +146,7 @@ public sealed class NameIndex
         {
             var similarity = MasterText.Similarity(word, v);
             var related = v.StartsWith(word, StringComparison.Ordinal) || word.StartsWith(v, StringComparison.Ordinal) || v.EndsWith(word, StringComparison.Ordinal) || word.EndsWith(v, StringComparison.Ordinal);
-            return known && v != word && !related ? Math.Min(similarity, 0.6) : similarity;
+            return known && v != word && !related ? Math.Min(similarity, MasterText.Hint) : similarity;
         })];
     }
 
@@ -144,15 +157,31 @@ public sealed class NameIndex
     /// </summary>
     public bool Contradicts(int index, NameParts query)
     {
-        if (!MeasuresFit(query, _entries[index]))
+        var respelled = Respell(query.Words);
+        return ContradictsAsWritten(index, query)
+               && (respelled.SequenceEqual(query.Words) || ContradictsAsWritten(index, query with { Words = respelled }));
+    }
+
+    private bool ContradictsAsWritten(int index, NameParts query)
+    {
+        var entry = _entries[index];
+        // A number of a kind that the name does not mention (breaking strength, weight) is extra information, unless another
+        // entry fits the whole text with it.
+        var odd = query.Measures.Where(m => !MeasureFits(m, entry)).ToList();
+        if (odd.Any(m => m.Unit.Length == 0 ? entry.Measures.Count > 0 : entry.Measures.Any(e => e.Unit == m.Unit || e.Unit.Length == 0)))
+            return true;
+        if (query.Sizes.Any(s => !entry.Sizes.Contains(s)) && entry.Sizes.Count > 0)
             return true;
         if (query.Words.Count == 0)
             return false;
-        query = query with { Words = Respell(query.Words) };
-        var similarities = query.Words.Distinct().Select(Similarities).ToList();
-        bool Has(int entry, double[] word, double least = MasterText.SameWord) => _wordIds[entry].Any(id => word[id] >= least);
+        if ((odd.Count > 0 || query.Sizes.Any(s => !entry.Sizes.Contains(s))) && Find(query, _entries.Length).Any(h => h.Complete && h.Index != index))
+            return true;
+        query = query with { Measures = [.. query.Measures.Except(odd)], Sizes = [.. query.Sizes.Where(entry.Sizes.Contains)] };
 
-        if (!similarities.Any(word => Has(index, word, Hint)))
+        var similarities = query.Words.Distinct().Select(Similarities).ToList();
+        bool Has(int e, double[] word, double least = MasterText.SameWord) => _wordIds[e].Any(id => word[id] >= least);
+
+        if (!similarities.Any(word => Has(index, word, MasterText.Hint)))
             return true;
         var matched = similarities.Where(word => Has(index, word)).ToList();
         foreach (var missing in similarities.Where(word => !Has(index, word)))
@@ -165,11 +194,16 @@ public sealed class NameIndex
         return own is not { Complete: true } && hits.Count > 0 && hits[0].Complete && hits[0].Score > (own?.Score ?? 0) + 0.0001;
     }
 
-    /// <summary>Alike enough for a list of candidates: the first half of a compound, a different known word.</summary>
-    private const double Hint = 0.6;
-
     private static bool MeasuresFit(NameParts query, NameParts entry) =>
+        query.Measures.All(m => MeasureFits(m, entry)) && query.Sizes.All(entry.Sizes.Contains);
+
+    private static bool MeasureFits(Measure m, NameParts entry)
+    {
         // A pack count in the text may be the ordered quantity, so it only matters when the name has one too.
-        query.Measures.All(m => m.IsCount && entry.Measures.All(e => e.Unit != m.Unit) || entry.Measures.Any(m.Fits))
-        && query.Sizes.All(entry.Sizes.Contains);
+        if (m.IsCount && entry.Measures.All(e => e.Unit != m.Unit))
+            return true;
+        // "10-es horog" is compared with the size in the name ("4-es"), not with any other number there ("10 cm").
+        var sameKind = m.Unit.Length == 0 ? entry.Measures.Where(e => e.Unit.Length == 0).ToList() : [];
+        return (sameKind.Count > 0 ? sameKind : entry.Measures).Any(m.Fits);
+    }
 }

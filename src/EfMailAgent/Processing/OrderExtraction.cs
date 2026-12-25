@@ -39,6 +39,12 @@ public static partial class OrderExtraction
         return new ValidationOutcome(true, [], rows);
     }
 
+    private static readonly RuleColumn[] PartnerColumns =
+    [
+        new("nev", ColumnType.String, false, "", []), new("azonosito_a_levelbol", ColumnType.String, false, "", []),
+        new("bizonytalan", ColumnType.Boolean, true, "", []),
+    ];
+
     /// <summary>Repairs the format slips of small models; returns the review reasons per item.</summary>
     private static Dictionary<int, List<string>> Normalize(JsonObject root)
     {
@@ -49,8 +55,15 @@ public static partial class OrderExtraction
             root[OrderSchema.UnreadLines] = new JsonArray();
         if (root[OrderSchema.Partner] is JsonObject partner)
         {
-            if (!partner.ContainsKey("azonosito_a_levelbol"))
-                partner["azonosito_a_levelbol"] = null;
+            foreach (var extra in partner.Select(p => p.Key).Except(PartnerColumns.Select(c => c.Name)).ToList())
+                partner.Remove(extra);
+            foreach (var column in PartnerColumns)
+            {
+                if (partner.ContainsKey(column.Name))
+                    ResponseNormalizer.NormalizeValue(column, partner);
+                else if (!column.Required)
+                    partner[column.Name] = null;
+            }
         }
 
         var wrapper = new JsonObject { [OrderSchema.ItemsPath] = root[OrderSchema.ItemsPath]?.DeepClone() };
@@ -62,7 +75,7 @@ public static partial class OrderExtraction
 
     private static double? Number(JsonNode value) => double.Parse(value.ToJsonString(), System.Globalization.CultureInfo.InvariantCulture);
 
-    [System.Text.RegularExpressions.GeneratedRegex(@"(?<![\d.,])[1-9]\d{0,2}[.,]\d{3}(?!\d|[.,]\d)")]
+    [System.Text.RegularExpressions.GeneratedRegex(@"(?<![\d.,])[1-9]\d{0,2}(?:[.,]\d{3}|\s000)(?!\d|[.,]\d)")]
     private static partial System.Text.RegularExpressions.Regex ThousandsOrDecimal();
 
     private static ExtractedRow ItemRow(JsonObject partner, JsonObject item, IReadOnlyList<string> corrections)
@@ -79,7 +92,7 @@ public static partial class OrderExtraction
         else if (amount % 1 != 0 && MasterData.OrderMatcher.IsWholeUnit(item["egyseg"]?.GetValue<string>()))
             reasons.Add(FractionalQuantity);
         // "1.000 db" read as 1: the model writes a number, so only the quoted line shows it.
-        if (item["eredeti_szoveg"]?.GetValue<string>() is { } line && ThousandsOrDecimal().Matches(line).Select(m => double.Parse(m.Value.Replace(',', '.'), System.Globalization.CultureInfo.InvariantCulture))
+        if (item["eredeti_szoveg"]?.GetValue<string>() is { } line && ThousandsOrDecimal().Matches(line).Select(m => double.Parse((char.IsWhiteSpace(m.Value[^4]) ? m.Value[..^4] : m.Value).Replace(',', '.'), System.Globalization.CultureInfo.InvariantCulture))
                 .Any(n => n == (item["mennyiseg"] is { } q ? Number(q) : null) || n == (item["egysegar"] is { } p ? Number(p) : null)))
             reasons.Add(AmbiguousNumber);
         return Row(partner, item, reasons);

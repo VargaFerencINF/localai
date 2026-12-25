@@ -381,4 +381,14 @@ public class OrderPipelineTests
 
         Assert.Equal(4, File.ReadAllLines(done.OutputFile!).Length);
     }
+
+    [Fact]
+    public void Small_slips_do_not_cost_the_order()
+    {
+        var item = JsonNode.Parse(Item())!.AsObject();
+        (item["szallitasi_datum"], item["egysegar"], item["bizonytalan"]) = ("", "null", 0);
+        var outcome = Validate(Answer(item.ToJsonString(), """{"nev": "Minta Bt.", "azonosito_a_levelbol": 10234, "bizonytalan": "false", "varos": "x"}"""));
+        Assert.True(outcome.IsValid, string.Join("; ", outcome.Errors));
+        Assert.Equal((RowStatus.Ok, "10234"), (outcome.Rows[0].Status, outcome.Rows[0].Values["levelbeli_partnerkod"]!.GetValue<string>()));
+    }
 }

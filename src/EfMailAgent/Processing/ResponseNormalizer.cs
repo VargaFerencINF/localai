@@ -68,13 +68,20 @@ public static partial class ResponseNormalizer
     }
 
     /// <summary>Returns a review reason when an optional value had to be emptied.</summary>
-    private static string? NormalizeValue(RuleColumn column, JsonObject row)
+    internal static string? NormalizeValue(RuleColumn column, JsonObject row)
     {
         var node = row[column.Name];
         if (node is null)
             return null;
         if (node is not JsonValue value)
             return column.Required ? null : Drop(column, row, node.ToJsonString());
+        // Some models write a word instead of null.
+        if (!column.Required && value.TryGetValue<string>(out var empty) && (empty.Trim().ToLowerInvariant() is "" or "null"
+            || column.Type != ColumnType.String && empty.Trim().ToLowerInvariant() is "-" or "–" or "nincs" or "nincs megadva" or "n/a"))
+        {
+            row[column.Name] = null;
+            return null;
+        }
 
         switch (column.Type)
         {
@@ -93,6 +100,8 @@ public static partial class ResponseNormalizer
                     }
                     return column.Required ? null : Drop(column, row, numberText);
                 }
+                if (!double.TryParse(node.ToJsonString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var plain) || column.Type == ColumnType.Integer && plain % 1 != 0)
+                    return column.Required ? null : Drop(column, row, node.ToJsonString());
                 return null;
 
             case ColumnType.Date:
@@ -123,10 +132,14 @@ public static partial class ResponseNormalizer
                     else
                         return column.Required ? null : Drop(column, row, boolText);
                 }
+                else if (node.ToJsonString() is var bit && bit is "0" or "1")
+                    row[column.Name] = bit == "1";
+                else if (!value.TryGetValue<bool>(out _))
+                    return column.Required ? null : Drop(column, row, node.ToJsonString());
                 return null;
 
             case ColumnType.Enum:
-                if (value.TryGetValue<string>(out var enumText))
+                var enumText = value.TryGetValue<string>(out var written) ? written : node.ToJsonString();
                 {
                     var match = column.Values.FirstOrDefault(v => string.Equals(Fold(v), Fold(enumText), StringComparison.Ordinal));
                     if (match is not null)
@@ -136,7 +149,6 @@ public static partial class ResponseNormalizer
                     }
                     return column.Required ? null : Drop(column, row, enumText);
                 }
-                return null;
         }
         return null;
     }
@@ -179,8 +191,14 @@ public static partial class ResponseNormalizer
         var lastDot = s.LastIndexOf('.');
         if (lastComma >= 0 && lastDot >= 0)
             s = lastComma > lastDot ? s.Replace(".", "").Replace(',', '.') : s.Replace(",", "");
+        else if (s.Count(c => c is ',' or '.') > 1)
+        {
+            if (!Regex.IsMatch(s, @"^-?\d{1,3}(?:([.,])\d{3})(?:\1\d{3})+$"))
+                return null; // "5,10,15" is a list, "2026.03.01" a date
+            s = s.Replace(",", "").Replace(".", "");
+        }
         else if (lastComma >= 0)
-            s = s.Count(c => c == ',') > 1 ? s.Replace(",", "") : s.Replace(',', '.');
+            s = s.Replace(',', '.');
         else if (s.Count(c => c == '.') > 1 || (lastDot >= 0 && s.Length - lastDot - 1 == 3 && integer))
             s = s.Replace(".", ""); // 1.000.000 or an integer written with a thousands dot
         if (!double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var number))
@@ -197,7 +215,7 @@ public static partial class ResponseNormalizer
         if (m.Success)
         {
             var monthText = m.Groups["m"].Value.ToLowerInvariant();
-            var month = int.TryParse(monthText, out var mm) ? mm : Array.IndexOf(HungarianMonths, monthText) + 1;
+            var month = int.TryParse(monthText, out var mm) ? mm : Array.FindIndex(HungarianMonths, name => monthText.Length >= 3 && name.StartsWith(monthText, StringComparison.Ordinal)) + 1;
             if (TryDate(m.Groups["y"].Value, month, m.Groups["d"].Value) is { } d1)
                 return d1;
         }
@@ -217,6 +235,7 @@ public static partial class ResponseNormalizer
     private static string Strip(string text, DateOnly date)
     {
         var withoutDigits = Regex.Replace(text, @"\d", " ");
+        withoutDigits = Regex.Replace(withoutDigits, @"\b(?:jan|febr?|márc|ápr|máj|jún|júl|aug|szept?|okt|nov|dec)\.", " ", RegexOptions.IgnoreCase);
         return HungarianMonths.Aggregate(withoutDigits, (s, month) => s.Replace(month, " ", StringComparison.OrdinalIgnoreCase));
     }
 

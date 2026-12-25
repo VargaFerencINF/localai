@@ -143,4 +143,15 @@ public class ResponseValidatorTests
     [Fact]
     public void Field_given_twice_is_an_invalid_answer_not_a_crash() =>
         Assert.False(ResponseValidator.Validate(SampleRule, """{"rows": [{"partner_nev": "a", "partner_nev": "b"}]}""").IsValid);
+
+    [Theory]
+    [InlineData("5,10,15")]
+    [InlineData("10.12.14")]
+    [InlineData("2026.03.01")]
+    public void Lists_and_dates_are_not_numbers(string text) => Assert.Null(ResponseNormalizer.ParseNumber(text));
+
+    [Theory]
+    [InlineData("2027. feb. 20.", "2027-02-20")]
+    [InlineData("2027. márc. 5.", "2027-03-05")]
+    public void Short_month_names_are_understood(string text, string date) => Assert.Equal(date, ResponseNormalizer.ParseDate(text)?.ToString("yyyy-MM-dd"));
 }

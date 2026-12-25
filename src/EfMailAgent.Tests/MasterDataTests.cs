@@ -118,6 +118,46 @@ public class MasterDataTests
     public void Number_written_twice_is_code_and_quantity(string text, string line, double quantity, string code) =>
         Assert.Equal(Store.Items.Rows[Store.Items.IndexOfCode(code)!.Value].Code, OrderMatcher.FindItem(Store.Items, text, null, line, quantity).Code);
 
+    [Theory]
+    [InlineData("merítő 2 m", null, "X1;Merítőnyél 2 m|X2;Merítőfej 50 cm")]
+    [InlineData("bojli 20 mm", null, "X1;Bojlifúró 20 mm|X2;Bojli 16 mm")]
+    [InlineData("feederszék", null, "X1;Feeder orsó 4000|X2;Horog 8")]
+    [InlineData("zsinórvágó", null, "X1;Zsinór 0,20 mm|X2;Horog 8")]
+    [InlineData("Tavi feeder rúd 3,6 m", "X1", "X1;Tavi feeder rúd 3,6 m|X2;Tavi feederrúd állvány 3,6 m")]
+    [InlineData("Fonott előke zsinór 0,16", "X1", "X1;Fonott előke zsinór 0,16|X2;Előkezsinór 0,20")]
+    [InlineData("wobbler 7 cm zöld", null, "X1;Wobbler 7 cm Gold|X2;Wobbler 7 cm piros")]
+    [InlineData("sátor barna", null, "X1;Sátor Barra|X2;Horog 8")]
+    [InlineData("előkötött horog 10-es", null, "X1;Előkötött horog 4-es 10 cm|X2;Előkötött horog 8-as 15 cm")]
+    [InlineData("360-as feeder bot 80 g", "X1", "X1;Feeder bot 3,6 m 80 g|X2;Feeder bot 3,9 m 80 g")]
+    [InlineData("monofil zsinór 25-ös", "X1", "X1;Monofil zsinór 0,25 mm|X2;Monofil zsinór 0,30 mm")]
+    [InlineData("fonott zsinór 1 000 m", "X1", "X1;Fonott zsinór 1000 m|X2;Fonott zsinór 300 m")]
+    [InlineData("fonott zsinór 1.000 m", "X1", "X1;Fonott zsinór 1000 m|X2;Fonott zsinór 300 m")]
+    [InlineData("zsinór 300/0,25", "X1", "X1;Zsinór 0,25 mm 300 m|X2;Zsinór 0,25 mm 150 m")]
+    [InlineData("hűtőtáska 30 l", "X1", "X1;Hűtőtáska 30 literes|X2;Hűtőtáska 20 literes")]
+    [InlineData("etetőanyag fél kilós", "X2", "X1;Etetőanyag 250 g|X2;Etetőanyag 500 g|X3;Etetőanyag 1 kg")]
+    [InlineData("etetőanyag 25 dekás", "X1", "X1;Etetőanyag 250 g|X2;Etetőanyag 500 g|X3;Etetőanyag 1 kg")]
+    [InlineData("etetőanyag egy kilós", "X3", "X1;Etetőanyag 250 g|X2;Etetőanyag 500 g|X3;Etetőanyag 1 kg")]
+    [InlineData("horog hármas", "X1", "X1;Horog 3|X2;Horog 14")]
+    [InlineData("horog tizennégyes", "X2", "X1;Horog 3|X2;Horog 14")]
+    public void Only_the_described_item_is_accepted(string text, string? code, string list) =>
+        Assert.Equal(code, OrderMatcher.FindItem(Items(list.Split('|')), text, null, text).Code);
+
+    [Theory]
+    [InlineData("zöld karfás horgászszéket", null, "SZ-K-Z")]
+    [InlineData("karfás szék zöld", null, "SZ-K-Z")]
+    [InlineData("monofil zsinór 0,25 300 m 6,5 kg", "KM-025-300", "KM-025-300")]
+    [InlineData("wafter 8 mm fehér 15 g", "WP-08-F", "WP-08-F")]
+    [InlineData("monofil zsinór 0,25 150 m", "KM-025-300", null)]
+    [InlineData("merítő 2 m", null, null)]
+    public void Extra_words_and_numbers(string text, string? written, string? code) => Assert.Equal(code, Find(text, written).Code);
+
+    [Fact]
+    public void Two_codes_in_a_line_need_a_decision()
+    {
+        var match = OrderMatcher.FindItem(Store.Items, "Method kosár", null, "MK-30 helyett MK-40 Method kosár, 2 db", 2);
+        Assert.Equal((null, OrderMatcher.SeveralCodes, 2), (match.Code, match.Reason, match.Candidates.Count));
+    }
+
     private static MasterList<MasterItem> Items(params string[] rows) =>
         new([.. rows.Select(r => r.Split(';')).Select(r => new MasterItem(r[0], r[1], r.ElementAtOrDefault(2)))], i => i.Code, i => i.Name, null, DateTimeOffset.UnixEpoch);
 
