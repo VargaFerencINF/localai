@@ -1,3 +1,4 @@
+using EfMailAgent.Configuration;
 using System.CommandLine;
 using EfMailAgent.Addon;
 using Microsoft.Extensions.Logging;
@@ -49,12 +50,18 @@ internal static class AddonCommands
         uninstall.Options.Add(profileRoot);
         uninstall.SetAction(parse =>
         {
-            using var context = AgentContextFactory.Create(parse.GetValue(dataDirOption), error, LogEventLevel.Warning);
-            if (context is null)
-                return ExitCodes.ConfigurationError;
-            var result = CreateInstaller(context, parse.GetValue(thunderbirdDir))
-                .Uninstall(new UninstallOptions(parse.GetValue(profile), parse.GetValue(profileRoot)));
-            return Report(context, "uninstall-addon", result, output, error);
+            var options = new UninstallOptions(parse.GetValue(profile), parse.GetValue(profileRoot));
+            using var context = AgentContextFactory.Create(parse.GetValue(dataDirOption), TextWriter.Null, LogEventLevel.Warning);
+            if (context is not null)
+                return Report(context, "uninstall-addon", CreateInstaller(context, parse.GetValue(thunderbirdDir)).Uninstall(options), output, error);
+
+            // Only the data folder is needed for this: broken settings must not leave the forced add-on in Thunderbird.
+            var defaults = new EffectiveSettings(DataDirectory.Resolve(parse.GetValue(dataDirOption)), new AppSettings());
+            var installer = parse.GetValue(thunderbirdDir) is { } dir ? new AddonInstaller(defaults, new FixedThunderbirdLocator(dir)) : AddonSelfHealService.CreateInstaller(defaults);
+            var result = installer.Uninstall(options);
+            foreach (var message in result.Messages)
+                (result.Success ? output : error).WriteLine(message);
+            return result.ExitCode;
         });
         root.Subcommands.Add(uninstall);
 
@@ -75,8 +82,10 @@ internal static class AddonCommands
 
     private static AddonInstaller CreateInstaller(AgentContext context, string? thunderbirdDir)
     {
-        IThunderbirdLocator locator = thunderbirdDir is not null ? new FixedThunderbirdLocator(thunderbirdDir) : ThunderbirdLocator.CreateDefault();
-        return new AddonInstaller(context.Settings, locator, logger: context.LoggerFactory.CreateLogger<AddonInstaller>());
+        var logger = context.LoggerFactory.CreateLogger<AddonInstaller>();
+        // Without the option also the folders given at an earlier install are looked at.
+        return thunderbirdDir is not null ? new AddonInstaller(context.Settings, new FixedThunderbirdLocator(thunderbirdDir), logger: logger)
+            : AddonSelfHealService.CreateInstaller(context.Settings, logger);
     }
 
     private static int Report(AgentContext context, string command, AddonOperationResult result, TextWriter output, TextWriter error)

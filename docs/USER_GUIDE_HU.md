@@ -190,8 +190,7 @@ match:
   subject_contains: ["reklamáció", "reklamacio", "panasz"]
   subject_regex: null
 prompt_file: prompt.md
-skills:
-  - skills/partnerek.md
+skills: []
 output:
   mode: append
   file: "reklamacio_{yyyy}-{MM}.csv"
@@ -205,6 +204,8 @@ output:
     - { name: kert_megoldas,    type: enum, values: [csere, javitas, jovairas, egyeb], required: false, description: "Mit kér a partner" }
     - { name: bizonyossag,      type: enum, values: [magas, kozepes, alacsony], required: true, description: "Mennyire biztos a sor helyessége" }
 ```
+
+   A `skills: []` azt jelenti, hogy még nincs kiegészítő fájl. Később a **+ Skill fájl** gomb veszi fel ide.
 
    Mentéskor a program ellenőrzi a fájlt; hibás szabályt nem ment el, és magyarul megmondja, mi a hiba.
 
@@ -289,7 +290,7 @@ A kezelőfelület **Beállítások** oldalán, a **Kimenet: hova kerülnek a CSV
 - **Kimeneti mappa**: minden CSV ide kerül, pl. `D:\CSV` vagy egy hálózati megosztás (`\\szerver\megosztas\csv`).
   Mentéskor a program ellenőrzi, hogy a mappa írható-e. A változás azonnal érvényes, újraindítás nem kell.
 - **CSV fájlok szabályonként**: minden szabálynál (levéltípusnál) megadható
-  - a **mód**: *Egy gyűjtő fájl* (a sorok ugyanabba a fájlba kerülnek egymás után) vagy *Levelenként külön fájl*;
+  - a **mód**: *Egy közös fájl* (a sorok ugyanabba a fájlba kerülnek egymás után) vagy *Levelenként egy fájl*;
   - a **fájlnév**, helyettesítőkkel: `{yyyy}` év, `{MM}` hónap, `{dd}` nap, `{ruleId}` a szabály azonosítója,
     `{jobId}` a feladat azonosítója. Például `eloreendeles_{yyyy}-{MM}.csv` havonta új fájl,
     `eloreendeles_{yyyy}-{MM}-{dd}.csv` naponta új fájl, `rendeles_{jobId}.csv` levelenként egy fájl.
@@ -472,4 +473,4 @@ A `--help` minden parancsnál magyar leírást ad.
 | `addon-status` | A Thunderbird bővítmény telepítési állapota |
 | `install-addon` / `uninstall-addon` | Bővítmény telepítése / eltávolítása (rendszergazda) |
 | `install-service` / `uninstall-service` / `stop-service` | A Windows szolgáltatás kezelése (rendszergazda) |
-| `configure --llm-base-url ... --llm-model ...` | Beállítások módosítása parancssorból |
+| `configure --llm-base-url ... --llm-model ...` | Beállítások módosítása parancssorból (futó programnál újraindítás kell) |

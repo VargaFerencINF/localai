@@ -60,6 +60,30 @@ public sealed class CsvWriter
     public static IReadOnlyList<string> HeaderColumns(RuleOutput output) =>
         [.. RuleLoader.MetaColumns, .. output.Columns.Select(c => c.Name)];
 
+    private readonly HashSet<string> _stillLocked = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Null when the output folder exists (or could be made) and can be written, otherwise the reason in Hungarian.</summary>
+    public string? CheckFolder() => CheckFolder(_outputDirProvider());
+
+    private static string? CheckFolder(string dir)
+    {
+        try
+        {
+            Directory.CreateDirectory(dir);
+            using (new FileStream(Path.Combine(dir, $".efmailagent-{Guid.NewGuid():N}.tmp"), FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose))
+            {
+            }
+            return null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return $"A CSV kimeneti mappája most nem érhető el vagy nem írható: {dir} ({ex.Message})";
+        }
+    }
+
+    /// <summary>The file a letter goes to, before looking at locks and versions.</summary>
+    public string TargetOf(Rule rule, Job job, DateTimeOffset processedAt) => Path.Combine(_outputDirProvider(), ResolveFileName(rule, job, processedAt));
+
     public async Task<CsvWriteResult?> WriteAsync(Rule rule, Job job, IReadOnlyList<ExtractedRow> rows, DateTimeOffset processedAt,
         string? originalSender, CancellationToken cancellationToken)
     {
@@ -71,7 +95,8 @@ public sealed class CsvWriter
         _formatter = new CsvFormatter(_settings.Delimiter[0], _settings.DecimalSeparator, _settings.EscapeFormulas);
         _lockRetry = _lockRetryOverride ?? TimeSpan.FromSeconds(_settings.LockRetrySeconds);
         _lockRetryInterval = _lockRetryIntervalOverride ?? TimeSpan.FromSeconds(_settings.LockRetryIntervalSeconds);
-        Directory.CreateDirectory(_outputDir);
+        if (CheckFolder(_outputDir) is { } problem)
+            throw new CsvWriteException(problem, new IOException(problem));
         var header = _formatter.FormatLine(HeaderColumns(rule.Output));
         var body = new StringBuilder();
         foreach (var row in rows)
@@ -87,16 +112,19 @@ public sealed class CsvWriter
                 var result = rule.Output.Mode == OutputMode.PerJob
                     ? WritePerJob(fileName, header, body.ToString(), rows.Count)
                     : WriteAppend(fileName, header, body.ToString(), rows.Count);
+                _stillLocked.Remove(Path.Combine(_outputDir, fileName));
                 return result;
             }
             catch (IOException ex) when (IsLockViolation(ex))
             {
-                if (DateTimeOffset.UtcNow - started >= _lockRetry)
+                // The full time is waited out once; while the file stays open, the next letters do not wait again.
+                if (DateTimeOffset.UtcNow - started >= _lockRetry || _stillLocked.Contains(Path.Combine(_outputDir, fileName)))
                 {
+                    _stillLocked.Add(Path.Combine(_outputDir, fileName));
                     var pending = WritePending(fileName, job.Id, header, body.ToString(), rows.Count);
                     _logger.LogWarning(
-                        "A CSV fájl {Elapsed:0} másodperce zárolva van (pl. meg van nyitva Excelben): {File}. A sorok ide kerültek: {Pending}",
-                        _lockRetry.TotalSeconds, Path.Combine(_outputDir, fileName), pending.FilePath);
+                        "A CSV fájl zárolva van (pl. meg van nyitva Excelben): {File}. A sorok ide kerültek: {Pending}",
+                        Path.Combine(_outputDir, fileName), pending.FilePath);
                     return pending;
                 }
 
@@ -116,15 +144,16 @@ public sealed class CsvWriter
     /// off by a crash is removed, so that the rows can be written again without doubling. Waits for locked files; when a
     /// file that may hold the rows stays locked, it throws instead of risking a second copy.
     /// </summary>
-    public async Task<string?> FindExportedAsync(string jobId, int? expectedRows, DateTimeOffset startedAt, CancellationToken cancellationToken)
+    /// <param name="target">Where the write was going (<see cref="TargetOf"/>); the output folder may have been changed since.</param>
+    public async Task<string?> FindExportedAsync(string jobId, int? expectedRows, DateTimeOffset startedAt, CancellationToken cancellationToken, string? target = null)
     {
-        var dir = _outputDirProvider();
-        if (!Directory.Exists(dir))
-            return null;
+        string[] dirs = [.. new[] { Path.GetDirectoryName(target), _outputDirProvider() }.OfType<string>().Distinct().Where(Directory.Exists)];
+        string[] extensions = [.. new[] { Path.GetExtension(target), ".csv" }.OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase)];
         var limit = _lockRetryOverride ?? TimeSpan.FromSeconds(_settings.LockRetrySeconds);
         var interval = _lockRetryIntervalOverride ?? TimeSpan.FromSeconds(_settings.LockRetryIntervalSeconds);
         var since = DateTimeOffset.UtcNow;
-        foreach (var file in Directory.EnumerateFiles(dir, "*.csv").OrderByDescending(File.GetLastWriteTimeUtc))
+        foreach (var file in dirs.SelectMany(d => Directory.EnumerateFiles(d)).Where(f => extensions.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase))
+                     .OrderByDescending(File.GetLastWriteTimeUtc))
         {
             while (true)
             {

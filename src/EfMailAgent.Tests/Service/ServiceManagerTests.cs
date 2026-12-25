@@ -61,7 +61,7 @@ public class ServiceManagerTests
         Assert.Equal("titok", runner.Calls[0].Args[^1]);
         Assert.Equal(["stop", "start"], control.Actions); // a running service would keep the old account
         var icacls = runner.Calls.Single(c => c.File == "icacls.exe");
-        Assert.Equal([@"C:\ProgramData\EfMailAgent", "/grant", @".\efservice:(OI)(CI)M", "/T", "/C", "/Q"], icacls.Args);
+        Assert.Equal([@"C:\ProgramData\EfMailAgent", "/grant", $@"{Environment.MachineName}\efservice:(OI)(CI)M", "/T", "/C", "/Q"], icacls.Args);
     }
 
     [Fact]

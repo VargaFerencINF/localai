@@ -169,7 +169,17 @@ public sealed class ClaudeApiClient(ClaudeApiSettings settings, ISecretStore sec
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            var response = await base.SendAsync(request, cancellationToken);
+            HttpResponseMessage response;
+            try
+            {
+                response = await base.SendAsync(request, cancellationToken);
+            }
+            catch (Exception ex) when (LlmTransportException.IsConnectionLost(ex))
+            {
+                // Not an exception the SDK knows, so it does not send the letter again on its own: every such call may be
+                // billed, and only the queue counts them.
+                throw new LlmTransportException(LlmErrorKind.ConnectionLost, "A kapcsolat megszakadt, mielőtt a Claude API válasza megérkezett.");
+            }
             Last = response.Headers.RetryAfter?.Delta;
             return response;
         }

@@ -1,5 +1,6 @@
 using EfMailAgent.Configuration;
 using EfMailAgent.Jobs;
+using EfMailAgent.Llm;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -20,6 +21,9 @@ public sealed class JobWorker(JobQueue queue, JobProcessor processor, EffectiveS
     /// <summary>True while the worker waits for the LLM server to come back.</summary>
     public bool InOutage => _inOutage;
 
+    /// <summary>Set while the worker waits for the output folder.</summary>
+    public string? OutputProblem { get; private set; }
+
     public override Task StartAsync(CancellationToken cancellationToken)
     {
         var recovered = queue.RecoverInterrupted();
@@ -27,6 +31,8 @@ public sealed class JobWorker(JobQueue queue, JobProcessor processor, EffectiveS
             _logger.LogWarning("{Count} megszakadt feladat visszakerült a sorba (a szolgáltatás nem szabályosan állt le).", recovered);
         // Reasons that waited for a person (sign-in, key, credit) are tried once more after a restart; a known reset time stays.
         processor.Pauses.ClearOpenEnded();
+        // The monthly limit may have been raised in the file meanwhile; if not, the next call pauses again at once.
+        processor.Pauses.ClearKind(LlmErrorKind.BudgetReached);
         queue.JobAvailable += OnJobAvailable;
         return base.StartAsync(cancellationToken);
     }
@@ -96,6 +102,20 @@ public sealed class JobWorker(JobQueue queue, JobProcessor processor, EffectiveS
                     _logger.LogWarning(ex, "A leállás nem jegyezhető fel: {JobId}", job.Id);
                 }
                 break;
+            }
+
+            if (result.Result == AttemptResult.PausedForOutput)
+            {
+                if (OutputProblem is null)
+                    _logger.LogWarning("A feldolgozás szünetel, a feladatok a sorban maradnak. {Error}", result.Error);
+                OutputProblem = result.Error;
+                await WaitAsync(TimeSpan.FromSeconds(settings.Settings.Worker.LlmOutagePauseSeconds), stoppingToken, wakeOnSignal: false);
+                continue;
+            }
+            if (OutputProblem is not null)
+            {
+                OutputProblem = null;
+                _logger.LogInformation("A CSV kimeneti mappája újra elérhető, a feldolgozás folytatódik.");
             }
 
             if (result.Result == AttemptResult.PausedForOutage)

@@ -25,6 +25,9 @@ public interface IProcessRunner
 public sealed class ProcessRunner : IProcessRunner
 {
     private const int MaxErrorChars = 8000;
+
+    /// <summary>A child left behind can hold the pipes open after the program has ended; its output is not waited for.</summary>
+    private static readonly TimeSpan PipeLimit = TimeSpan.FromSeconds(2);
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
 
     public async Task<ProcessExit> RunAsync(ProcessRequest request, Func<string, bool> onLine, CancellationToken cancellationToken)
@@ -55,24 +58,42 @@ public sealed class ProcessRunner : IProcessRunner
             // Reading starts before the input is written, so neither side can block on a full pipe.
             var output = ReadLinesAsync(process.StandardOutput, onLine, linked.Token);
             await WriteInputAsync(process, request.StandardInput, linked.Token);
-            if (!await output)
+            var exit = process.WaitForExitAsync(linked.Token);
+            if (await Task.WhenAny(output, exit) == exit)
+                await exit; // cancelled or timed out
+            else if (!await output)
             {
                 Kill(process);
-                return new ProcessExit(null, await errors, false);
+                return new ProcessExit(null, await RestAsync(errors, ""), false);
             }
-            await process.WaitForExitAsync(linked.Token);
-            return new ProcessExit(process.ExitCode, await errors, false);
+            await exit;
+            if (!await RestAsync(output, true))
+                return new ProcessExit(null, await RestAsync(errors, ""), false);
+            return new ProcessExit(process.ExitCode, await RestAsync(errors, ""), false);
         }
         catch (OperationCanceledException)
         {
             Kill(process);
             cancellationToken.ThrowIfCancellationRequested();
-            return new ProcessExit(null, await errors, true);
+            return new ProcessExit(null, await RestAsync(errors, ""), true);
         }
         catch
         {
             Kill(process);
             throw;
+        }
+    }
+
+    private static async Task<T> RestAsync<T>(Task<T> reading, T otherwise)
+    {
+        try
+        {
+            return await reading.WaitAsync(PipeLimit);
+        }
+        catch (TimeoutException)
+        {
+            _ = reading.ContinueWith(t => t.Exception, TaskScheduler.Default); // ends when the pipe is closed below
+            return otherwise;
         }
     }
 

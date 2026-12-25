@@ -35,6 +35,8 @@ public sealed class ClaudeCliClient(ClaudeCli cli, ClaudeCliSettings settings, T
         try
         {
             Directory.CreateDirectory(cli.WorkRoot);
+            foreach (var left in Directory.EnumerateFiles(cli.WorkRoot, "prompt-*.txt").Where(f => File.GetLastWriteTimeUtc(f) < DateTime.UtcNow.AddDays(-1)))
+                Remove(left);
             await File.WriteAllTextAsync(promptFile, request.Messages[0].Content, Utf8, cancellationToken);
             var stopwatch = Stopwatch.StartNew();
             var stream = new StreamReading();
@@ -45,8 +47,21 @@ public sealed class ClaudeCliClient(ClaudeCli cli, ClaudeCliSettings settings, T
         }
         finally
         {
-            File.Delete(promptFile);
+            // Whatever happens to the file (a virus scanner may hold it), the next call has to be let in.
             OneAtATime.Release();
+            Remove(promptFile);
+        }
+    }
+
+    private static void Remove(string file)
+    {
+        try
+        {
+            File.Delete(file);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Removed by a later call.
         }
     }
 
@@ -76,7 +91,7 @@ public sealed class ClaudeCliClient(ClaudeCli cli, ClaudeCliSettings settings, T
                 $"A Claude Code nem az előfizetést, hanem API-kulcsot használna ({source}), ezért a hívást leállítottam. Jelentkezz be az előfizetéses fiókkal: claude auth login");
         if (stream.FatalRetry is { } retry)
             throw Map(null, retry, "", stream);
-        if (process.TimedOut)
+        if (process.TimedOut && stream.Result is null)
             throw new LlmTransportException(LlmErrorKind.Timeout, $"A Claude Code nem válaszolt {request.Timeout.TotalSeconds:0} másodpercen belül (időtúllépés), a folyamatot leállítottam.");
         if (stream.Result is not { } result)
             throw new LlmTransportException(LlmErrorKind.Other,

@@ -69,7 +69,7 @@ public sealed class PerformanceMonitor(ISystemMetrics metrics, EffectiveSettings
                 Math.Round((m["size_vram"]?.GetValue<long>() ?? 0) / 1e9, 1))).ToList();
             _ollama = new OllamaRuntimeState(true, loaded, time.GetUtcNow());
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException)
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
         {
             _ollama = new OllamaRuntimeState(false, [], time.GetUtcNow());
         }
@@ -80,11 +80,18 @@ public sealed class PerformanceMonitor(ISystemMetrics metrics, EffectiveSettings
         var tick = 0;
         while (!stoppingToken.IsCancellationRequested)
         {
-            Sample();
-            if (tick++ % 3 == 0)
-                await RefreshOllamaAsync(stoppingToken);
             try
             {
+                try
+                {
+                    Sample();
+                    if (tick++ % 3 == 0)
+                        await RefreshOllamaAsync(stoppingToken);
+                }
+                catch (Exception) when (!stoppingToken.IsCancellationRequested)
+                {
+                    // The figures of this page are never a reason to stop the program.
+                }
                 await Task.Delay(Interval, time, stoppingToken);
             }
             catch (OperationCanceledException)

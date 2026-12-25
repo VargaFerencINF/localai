@@ -81,6 +81,9 @@ public sealed record Job
     /// <summary>How many rows that write was about to add; kept over failed runs in between.</summary>
     public int? ExportRows { get; init; }
 
+    /// <summary>The file that write was going to.</summary>
+    public string? ExportFile { get; init; }
+
     /// <summary>Set once the rows are in a CSV file: they are never written again.</summary>
     public DateTimeOffset? ExportedAt { get; init; }
 }

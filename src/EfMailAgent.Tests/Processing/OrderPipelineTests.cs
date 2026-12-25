@@ -391,4 +391,87 @@ public class OrderPipelineTests
         Assert.True(outcome.IsValid, string.Join("; ", outcome.Errors));
         Assert.Equal((RowStatus.Ok, "10234"), (outcome.Rows[0].Status, outcome.Rows[0].Values["levelbeli_partnerkod"]!.GetValue<string>()));
     }
+
+    [Fact]
+    public async Task Without_the_output_folder_nothing_is_paid_and_the_letter_waits()
+    {
+        var llm = new ScriptedLlm(Reply(Answer(Item())));
+        using var harness = Harness(llm);
+        File.WriteAllText(harness.Settings.OutputDir, "nem mappa");
+        var job = harness.Enqueue();
+
+        var (result, waiting) = await harness.ProcessNextAsync();
+        Assert.Equal((AttemptResult.PausedForOutput, JobStatus.Queued, 0, 0), (result.Result, waiting.Status, waiting.Attempts, llm.Calls));
+
+        File.Delete(harness.Settings.OutputDir);
+        var again = harness.Queue.TryDequeue(job.Id)!;
+        await harness.Processor.ProcessAsync(again, default);
+        Assert.Equal((JobStatus.Done, 1), (harness.Queue.Get(job.Id)!.Status, llm.Calls));
+    }
+
+    [Fact]
+    public async Task Failed_csv_write_is_repeated_from_the_stored_rows_without_a_new_call()
+    {
+        var llm = new ScriptedLlm(Reply(Answer(Item())));
+        using var harness = Harness(llm);
+        var job = harness.Enqueue();
+        var target = harness.Csv.TargetOf(harness.Rules.Current.FindById("eloreendeles")!, job, harness.Clock.GetUtcNow());
+        Directory.CreateDirectory(target); // cannot be opened as a file
+        var (_, failed) = await harness.ProcessNextAsync();
+        Assert.Equal((JobStatus.Failed, 0.001), (failed.Status, failed.CostUsd));
+
+        Directory.Delete(target);
+        Assert.True(harness.Queue.Requeue(job.Id));
+        var (_, done) = await harness.ProcessNextAsync();
+
+        Assert.Equal((JobStatus.Done, 1, 0.001), (done.Status, llm.Calls, done.CostUsd));
+        Assert.Contains(";10;db;", File.ReadAllLines(done.OutputFile!)[1]);
+    }
+
+    [Fact]
+    public async Task Failed_rerun_keeps_what_is_in_the_csv()
+    {
+        using var harness = Harness(new ScriptedLlm(Reply(Answer(Item(uncertain: "true"))), Fail(LlmErrorKind.TooLong)));
+        harness.Enqueue();
+        var (_, first) = await harness.ProcessNextAsync();
+        harness.Queue.Requeue(first.Id);
+        var (_, failed) = await harness.ProcessNextAsync();
+
+        Assert.Equal((JobStatus.Failed, first.OutputFile, first.ParsedRows, first.RawResponse), (failed.Status, failed.OutputFile, failed.ParsedRows, failed.RawResponse));
+        Assert.Contains("korábban kiírt sorai a CSV-ben vannak", failed.LastError);
+    }
+
+    [Fact]
+    public async Task Rows_in_another_kind_of_file_or_folder_are_found_after_a_crash()
+    {
+        using var harness = Harness();
+        var job = harness.Enqueue();
+        var other = harness.Temp.Combine("regi");
+        Directory.CreateDirectory(other);
+        var file = Path.Combine(other, "elo.txt");
+        File.WriteAllText(file, $"fejlec\r\n{job.Id};x\r\n");
+        Assert.Equal(file, await harness.Csv.FindExportedAsync(job.Id, 1, DateTimeOffset.UtcNow, default, file));
+        Assert.Null(await harness.Csv.FindExportedAsync(job.Id, 1, DateTimeOffset.UtcNow, default));
+    }
+
+    [Fact]
+    public async Task Refused_letter_shows_its_cost()
+    {
+        using var harness = Harness(new ScriptedLlm(() => throw new LlmTransportException(LlmErrorKind.TooLong, "x") { Billed = new LlmResponse("", TimeSpan.Zero, "m", 5, 6, CostUsd: 0.01m) }));
+        harness.Enqueue();
+        var (_, job) = await harness.ProcessNextAsync();
+        Assert.Equal((JobStatus.Failed, 0.01, "teszt"), (job.Status, job.CostUsd, job.Provider));
+    }
+
+    [Fact]
+    public async Task Interrupted_paid_call_counts_in_the_monthly_cost()
+    {
+        using var stop = new CancellationTokenSource();
+        var llm = new ScriptedLlm(() => { stop.Cancel(); throw new OperationCanceledException(stop.Token); }) { Provider = LlmProviders.MistralApi };
+        using var harness = Harness(llm);
+        harness.Settings.Settings.Llm.Provider = LlmProviders.MistralApi;
+        harness.Enqueue();
+        await harness.Processor.ProcessAsync(harness.Queue.DequeueNext()!, stop.Token);
+        Assert.True(harness.Processor.MonthlyCost(LlmProviders.MistralApi).Spent > 0);
+    }
 }

@@ -15,8 +15,8 @@ public static class SettingsValidator
         if (!LlmProviders.All.Contains(s.Llm.Provider))
             errors.Add($"Llm.Provider ismeretlen: '{s.Llm.Provider}' (megengedett: {string.Join(", ", LlmProviders.All)}).");
         if (s.Llm.Provider is LlmProviders.Ollama or LlmProviders.OpenAiCompatible
-            && !Uri.TryCreate(s.Llm.BaseUrl, UriKind.Absolute, out _))
-            errors.Add($"Llm.BaseUrl érvénytelen URL: '{s.Llm.BaseUrl}'.");
+            && !(Uri.TryCreate(s.Llm.BaseUrl, UriKind.Absolute, out var local) && local.Scheme is ("http" or "https") && local.Host.Length > 0))
+            errors.Add($"Llm.BaseUrl érvénytelen: '{s.Llm.BaseUrl}' (http:// kezdetű cím kell, pl. http://127.0.0.1:11434).");
         if (s.Llm.TimeoutSeconds is < 1 or > 3600)
             errors.Add($"Llm.TimeoutSeconds érvénytelen: {s.Llm.TimeoutSeconds} (1 és 3600 közötti szám kell).");
         if (s.Llm.Temperature is < 0 or > 2)
@@ -62,7 +62,7 @@ public static class SettingsValidator
         if (s.Csv.DecimalSeparator is not ("," or "."))
             errors.Add($"Csv.DecimalSeparator csak ',' vagy '.' lehet: '{s.Csv.DecimalSeparator}'.");
         if (s.Csv.DecimalSeparator == s.Csv.Delimiter)
-            errors.Add("Csv.DecimalSeparator nem egyezhet meg a Csv.Delimiter értékével.");
+            errors.Add("Két beállítás nem lehet ugyanaz a jel: Csv.Delimiter, Csv.DecimalSeparator.");
         if (s.Csv.Encoding is not (CsvEncodings.Utf8Bom or CsvEncodings.Utf8))
             errors.Add($"Csv.Encoding ismeretlen: '{s.Csv.Encoding}' (megengedett: {CsvEncodings.Utf8Bom}, {CsvEncodings.Utf8}).");
 
@@ -98,5 +98,12 @@ public static class SettingsValidator
         }
 
         return errors;
+    }
+
+    /// <summary>"localhost:11434" is what people type; without the scheme it would be read as a scheme called "localhost".</summary>
+    public static string CompleteUrl(string url)
+    {
+        url = url.Trim();
+        return url.Length == 0 || url.Contains("://", StringComparison.Ordinal) ? url : "http://" + url;
     }
 }

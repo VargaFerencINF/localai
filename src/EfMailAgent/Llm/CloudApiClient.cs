@@ -221,7 +221,8 @@ public sealed partial class CloudApiClient(string provider, CloudApiSettings set
     private static string WithoutLetter(string message, JsonObject? payload)
     {
         const int Window = 24;
-        var letter = Text((payload?["messages"] as JsonArray)?.Skip(1).FirstOrDefault()?["content"]) ?? "";
+        // The repair call also carries the previous answer, with the data of the letter in it.
+        var letter = string.Join("\n", (payload?["messages"] as JsonArray ?? []).Skip(1).Select(m => Text(m?["content"])));
         for (var i = 0; i + Window <= message.Length; i++)
         {
             if (letter.Contains(message.Substring(i, Window), StringComparison.Ordinal))

@@ -12,7 +12,7 @@ public sealed class SettingsLoadException(IReadOnlyList<string> errors)
 }
 
 /// <summary>What happened during first-run initialization; logged by the caller once logging is up.</summary>
-public sealed record BootstrapReport(bool SettingsCreated, bool TokenGenerated, string? SamplesCopiedFrom);
+public sealed record BootstrapReport(bool SettingsCreated, bool TokenGenerated, string? SamplesCopiedFrom, string? OutputProblem = null);
 
 /// <summary>
 /// Creates the data folder structure and a default appsettings.json on first run, then loads and validates it.
@@ -39,11 +39,9 @@ public static class SettingsBootstrapper
         if (!File.Exists(settingsFile))
         {
             var defaults = CreateDefaults(dataDirectory, samplesRoot);
-            WriteAtomic(settingsFile, JsonSerializer.Serialize(defaults, WriteOptions));
-            created = true;
-            tokenGenerated = true;
+            created = tokenGenerated = WriteNew(settingsFile, JsonSerializer.Serialize(defaults, WriteOptions));
         }
-        else
+        if (!created)
         {
             tokenGenerated = EnsureToken(settingsFile);
         }
@@ -51,29 +49,44 @@ public static class SettingsBootstrapper
         var settings = Load(settingsFile);
         var effective = new EffectiveSettings(dataDirectory, settings);
 
-        foreach (var dir in new[] { effective.RulesDir, effective.OutputDir, effective.DataDir, effective.LogsDir, effective.AddonDir })
+        foreach (var dir in new[] { effective.RulesDir, effective.DataDir, effective.LogsDir, effective.AddonDir })
             Directory.CreateDirectory(dir);
+
+        // The output folder can be a share that is not there yet: the program starts, takes the letters and waits for it.
+        string? outputProblem = null;
+        try
+        {
+            Directory.CreateDirectory(effective.OutputDir);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            outputProblem = $"A CSV kimeneti mappája most nem érhető el: {effective.OutputDir} ({ex.Message})";
+        }
 
         string? copiedFrom = null;
         if (copySampleRules)
             copiedFrom = CopySampleRulesIfEmpty(effective.RulesDir, samplesRoot);
 
-        return (effective, new BootstrapReport(created, tokenGenerated, copiedFrom));
+        return (effective, new BootstrapReport(created, tokenGenerated, copiedFrom, outputProblem));
     }
 
     public static AppSettings Load(string settingsFile)
     {
-        IConfigurationRoot config;
-        try
+        // Model names are keys of the price lists: the configuration system would split them at ':' and refuse two spellings.
+        var root = ReadFile(settingsFile);
+        var prices = new Dictionary<string, JsonObject>();
+        if (Child(root, "Llm") is JsonObject llm)
         {
-            config = new ConfigurationBuilder()
-                .AddJsonFile(settingsFile, optional: false, reloadOnChange: false)
-                .Build();
+            foreach (var name in PaidSections)
+            {
+                if (Child(llm, name) is JsonObject section && Child(section, "Prices") is JsonObject list)
+                {
+                    prices[name] = list;
+                    section.Remove(section.First(p => p.Value == list).Key);
+                }
+            }
         }
-        catch (Exception ex) when (ex is InvalidDataException or FormatException or JsonException)
-        {
-            throw new SettingsLoadException([$"Az {SettingsFileName} nem érvényes JSON: {ex.Message}"]);
-        }
+        var config = new ConfigurationBuilder().AddJsonStream(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(root.ToJsonString()))).Build();
 
         var settings = new AppSettings();
         try
@@ -85,11 +98,55 @@ public static class SettingsBootstrapper
             throw new SettingsLoadException([$"Az {SettingsFileName} egy értéke nem megfelelő típusú: {ex.Message}"]);
         }
 
+        try
+        {
+            foreach (var (name, list) in prices)
+            {
+                var api = settings.Llm.PaidApi(PaidProviders[Array.IndexOf(PaidSections, name)])!;
+                foreach (var (model, price) in list)
+                    api.SetPrice(model, price.Deserialize<ModelPrice>(ReadOptions)!);
+            }
+        }
+        catch (JsonException ex)
+        {
+            throw new SettingsLoadException([$"Az {SettingsFileName} árlistája hibás: {ex.Message}"]);
+        }
+        settings.Llm.BaseUrl = SettingsValidator.CompleteUrl(settings.Llm.BaseUrl);
+        if (settings.Llm.Provider is LlmProviders.Ollama or LlmProviders.OpenAiCompatible)
+            settings.Llm.LocalProvider = settings.Llm.Provider;
+
         var errors = SettingsValidator.Validate(settings);
         if (errors.Count > 0)
             throw new SettingsLoadException(errors);
         return settings;
     }
+
+    private static readonly string[] PaidSections = ["ClaudeApi", "ZaiApi", "AlibabaApi", "MistralApi"];
+    private static readonly string[] PaidProviders = [LlmProviders.ClaudeApi, LlmProviders.ZaiApi, LlmProviders.AlibabaApi, LlmProviders.MistralApi];
+    private static readonly JsonSerializerOptions ReadOptions = new() { PropertyNameCaseInsensitive = true };
+
+    /// <summary>The settings file as JSON. Errors name the line and the backup, because people edit this file by hand.</summary>
+    public static JsonObject ReadFile(string settingsFile)
+    {
+        try
+        {
+            return JsonNode.Parse(File.ReadAllText(settingsFile),
+                       documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true, AllowDuplicateProperties = false }) as JsonObject
+                   ?? throw new SettingsLoadException([$"Az {SettingsFileName} nem beállításokat tartalmaz.{BackupHint(settingsFile)}"]);
+        }
+        catch (JsonException ex)
+        {
+            var twice = ex.Message.Contains("duplicate", StringComparison.OrdinalIgnoreCase) ? " Egy kulcs kétszer szerepel." : "";
+            throw new SettingsLoadException([$"Az {SettingsFileName} nem érvényes JSON, hiba a(z) {ex.LineNumber + 1}. sor környékén (hiányzó vessző vagy idézőjel?).{twice}{BackupHint(settingsFile)}"]);
+        }
+    }
+
+    private static string BackupHint(string settingsFile) =>
+        File.Exists(settingsFile + ".bak") ? $" Az előző, jó állapot itt van: {settingsFile}.bak" : "";
+
+    /// <summary>The configuration system does not care about the case of names, so neither does this.</summary>
+    public static JsonNode? Child(JsonObject parent, string name) =>
+        parent.FirstOrDefault(p => string.Equals(p.Key, name, StringComparison.OrdinalIgnoreCase)).Value;
 
     public static AppSettings CreateDefaults(DataDirectory dataDirectory, string? samplesRoot)
     {
@@ -111,34 +168,36 @@ public static class SettingsBootstrapper
         return settings;
     }
 
+    /// <summary>False if another instance was faster: then its file (and token) is the valid one.</summary>
+    private static bool WriteNew(string path, string text)
+    {
+        var temp = $"{path}.{Guid.NewGuid():N}.tmp";
+        File.WriteAllText(temp, text);
+        try
+        {
+            File.Move(temp, path, overwrite: false);
+            return true;
+        }
+        catch (IOException) when (File.Exists(path))
+        {
+            File.Delete(temp);
+            return false;
+        }
+    }
+
     /// <summary>The installer may write a settings file without a token; generate one and keep everything else.</summary>
     private static bool EnsureToken(string settingsFile)
     {
-        JsonNode? root;
-        try
-        {
-            root = JsonNode.Parse(File.ReadAllText(settingsFile),
-                documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
-        }
-        catch (JsonException)
-        {
-            return false; // Load() reports the error in Hungarian.
-        }
-
-        if (root is not JsonObject obj)
-            return false;
-
-        var server = obj["Server"] as JsonObject;
-        var token = server?["Token"]?.GetValueKind() == JsonValueKind.String ? server["Token"]!.GetValue<string>() : null;
-        if (!string.IsNullOrWhiteSpace(token))
+        var obj = ReadFile(settingsFile);
+        var server = Child(obj, "Server") as JsonObject;
+        var token = server is null ? null : Child(server, "Token");
+        if (token?.GetValueKind() == JsonValueKind.String && !string.IsNullOrWhiteSpace(token.GetValue<string>()))
             return false;
 
         if (server is null)
-        {
-            server = new JsonObject();
-            obj["Server"] = server;
-        }
-        server["Token"] = TokenGenerator.NewToken();
+            obj["Server"] = server = new JsonObject();
+        var key = server.FirstOrDefault(p => string.Equals(p.Key, "Token", StringComparison.OrdinalIgnoreCase)).Key ?? "Token";
+        server[key] = TokenGenerator.NewToken();
         WriteAtomic(settingsFile, obj.ToJsonString(WriteOptions));
         return true;
     }

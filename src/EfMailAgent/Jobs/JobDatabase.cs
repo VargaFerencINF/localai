@@ -65,7 +65,7 @@ public sealed class JobDatabase
         ALTER TABLE jobs ADD COLUMN cost_usd REAL;
         ALTER TABLE jobs ADD COLUMN export_started_at TEXT;
         ALTER TABLE jobs ADD COLUMN exported_at TEXT;
-        UPDATE jobs SET exported_at = finished_at WHERE output_file IS NOT NULL AND status IN ('done', 'needs_review');
+        UPDATE jobs SET exported_at = COALESCE(finished_at, created_at) WHERE output_file IS NOT NULL;
         CREATE TABLE llm_calls (
             id            INTEGER PRIMARY KEY AUTOINCREMENT,
             job_id        TEXT,
@@ -92,6 +92,10 @@ public sealed class JobDatabase
         """
         ALTER TABLE jobs ADD COLUMN export_rows INTEGER;
         UPDATE jobs SET export_rows = row_count WHERE export_started_at IS NOT NULL;
+        """,
+        // 6: where a started CSV write was going
+        """
+        ALTER TABLE jobs ADD COLUMN export_file TEXT;
         """,
     ];
 

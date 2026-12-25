@@ -98,6 +98,9 @@ public sealed class ServiceManager(IProcessRunner runner, IServiceControl? contr
         // No account given: LocalSystem for a new service, the current account for an existing one (upgrade).
         var keepAccount = string.IsNullOrWhiteSpace(options.Account);
         var account = keepAccount ? "LocalSystem" : NormalizeAccount(options.Account!);
+        // A built-in or managed account (ends with $) has none; for any other an empty password would stop a working service.
+        if (!keepAccount && account != "LocalSystem" && string.IsNullOrEmpty(options.Password) && !account.EndsWith('$') && !account.StartsWith(@"NT AUTHORITY\", StringComparison.OrdinalIgnoreCase))
+            return new ServiceOperationResult(2, [$"Add meg a(z) {account} fiók jelszavát is (--password). Semmit nem módosítottam."]);
         var binPath = $"\"{options.ExePath}\"";
         var exists = control.Exists(ServiceName);
 
@@ -134,7 +137,7 @@ public sealed class ServiceManager(IProcessRunner runner, IServiceControl? contr
 
         if (!keepAccount && account != "LocalSystem")
         {
-            var grant = runner.Run("icacls.exe", [options.DataDir, "/grant", $"{account}:(OI)(CI)M", "/T", "/C", "/Q"]);
+            var grant = runner.Run("icacls.exe", [options.DataDir, "/grant", $"{(account.StartsWith(@".\", StringComparison.Ordinal) ? Environment.MachineName + account[1..] : account)}:(OI)(CI)M", "/T", "/C", "/Q"]);
             if (grant.ExitCode != 0)
                 return new ServiceOperationResult(1, [.. messages, $"A jogosultság beállítása nem sikerült ({options.DataDir}): {grant.Output}"]);
             messages.Add($"Módosítási jog megadva: {account} -> {options.DataDir}");

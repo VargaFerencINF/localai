@@ -119,6 +119,17 @@ public sealed class LlmTransportException(LlmErrorKind kind, string message, Exc
     /// <summary>Set when the failed call was billed: its tokens and cost still count.</summary>
     public LlmResponse? Billed { get; set; }
 
+    /// <summary>The first answer when the repair call failed.</summary>
+    public LlmResponse? Earlier { get; set; }
+
+    /// <summary>Tokens and cost of all calls of the attempt, as far as known.</summary>
+    public LlmUsage? Usage => (Earlier, Billed) switch
+    {
+        (null, null) => null,
+        ({ } first, { } second) => LlmUsage.From(first, second),
+        var (first, second) => LlmUsage.From((first ?? second)!),
+    };
+
     /// <summary>Minimum wait asked for by the provider (HTTP retry-after).</summary>
     public TimeSpan? RetryAfter { get; init; }
 

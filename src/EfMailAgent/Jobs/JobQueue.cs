@@ -191,11 +191,17 @@ public sealed class JobQueue(JobDatabase database, TimeProvider? timeProvider = 
         Execute("UPDATE jobs SET prompt_system = $s, prompt_user = $u, original_sender = $o WHERE id = $id",
             ("$id", id), ("$s", system), ("$u", user), ("$o", originalSender));
 
+    /// <summary>A failed re-run keeps what is known about the rows that are already in the CSV.</summary>
     public void Complete(string id, JobCompletion completion) =>
         Execute("""
-            UPDATE jobs SET status = $status, last_error = $error, raw_response = $raw, repair_response = $repair,
-                            output_file = $output, row_count = $rows, parsed_rows = $parsed, duration_ms = $duration,
-                            prompt_tokens = $ptok, output_tokens = $otok, tokens_per_sec = $tps, llm_model = $model, provider = COALESCE($provider, provider),
+            UPDATE jobs SET status = $status, last_error = $error, duration_ms = $duration,
+                            raw_response = CASE WHEN $raw IS NULL AND (exported_at IS NOT NULL AND $status = 'failed') THEN raw_response ELSE $raw END,
+                            repair_response = CASE WHEN $raw IS NULL AND (exported_at IS NOT NULL AND $status = 'failed') THEN repair_response ELSE $repair END,
+                            output_file = CASE WHEN (exported_at IS NOT NULL AND $status = 'failed') THEN output_file ELSE $output END,
+                            row_count = CASE WHEN (exported_at IS NOT NULL AND $status = 'failed') THEN row_count ELSE $rows END,
+                            parsed_rows = CASE WHEN (exported_at IS NOT NULL AND $status = 'failed') THEN parsed_rows ELSE $parsed END,
+                            prompt_tokens = COALESCE($ptok, prompt_tokens), output_tokens = COALESCE($otok, output_tokens),
+                            tokens_per_sec = COALESCE($tps, tokens_per_sec), llm_model = COALESCE($model, llm_model), provider = COALESCE($provider, provider),
                             cost_usd = COALESCE($cost, cost_usd),
                             finished_at = $now, next_attempt_at = NULL
             WHERE id = $id
@@ -208,8 +214,8 @@ public sealed class JobQueue(JobDatabase database, TimeProvider? timeProvider = 
 
     /// <summary>Called right before the CSV write, so that an interrupted write can be recognized after a restart.</summary>
     /// <summary>The number of rows is kept too, so that a half written block can be told from a complete one.</summary>
-    public void MarkExportStarted(string id, int rowCount) =>
-        Execute("UPDATE jobs SET export_started_at = $now, export_rows = $rows WHERE id = $id", ("$id", id), ("$rows", rowCount));
+    public void MarkExportStarted(string id, int rowCount, string? file = null) =>
+        Execute("UPDATE jobs SET export_started_at = $now, export_rows = $rows, export_file = $file WHERE id = $id", ("$id", id), ("$rows", rowCount), ("$file", file));
 
     public void MarkExported(string id, string filePath) =>
         Execute("UPDATE jobs SET exported_at = $now, output_file = $file WHERE id = $id", ("$id", id), ("$file", filePath));
@@ -342,6 +348,7 @@ public sealed class JobQueue(JobDatabase database, TimeProvider? timeProvider = 
             CostUsd = D("cost_usd"),
             ExportStartedAt = ParseDate(S("export_started_at")),
             ExportRows = (int?)L("export_rows"),
+            ExportFile = S("export_file"),
             ExportedAt = ParseDate(S("exported_at")),
         };
     }

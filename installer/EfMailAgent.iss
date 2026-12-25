@@ -80,6 +80,7 @@ var
   AccountPage: TInputQueryWizardPage;
   Upgrade: Boolean;
   ResultNotes: String;
+  ServiceRuns: Boolean;
 
 function DataDir(): String;
 begin
@@ -192,10 +193,11 @@ begin
   begin
     Log('Stopping the EfMailAgent service before the upgrade');
     Exec(ExpandConstant('{app}\EfMailAgent.exe'), 'stop-service', ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, ResultCode);
-    { A desktop instance would keep the exe locked; its running letter goes back to the queue at the next start. }
-    Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM EfMailAgent.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-    Sleep(1000); { until Windows lets go of the file }
   end;
+  { Also a copy tried before from another folder: it would keep the port (or the exe) from the service. Its running letter
+    goes back to the queue at the next start. }
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM EfMailAgent.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Sleep(1000); { until Windows lets go of the file }
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
@@ -221,7 +223,8 @@ begin
   Params := 'install-service';
   if (not Upgrade) and (Trim(AccountPage.Values[0]) <> '') then
     Params := Params + ' --account ' + QuoteArg(Trim(AccountPage.Values[0])) + ' --password ' + QuoteArg(AccountPage.Values[1]);
-  if not RunTool(Params, ResultCode) or (ResultCode <> 0) then
+  ServiceRuns := RunTool(Params, ResultCode) and (ResultCode = 0);
+  if not ServiceRuns then
     ResultNotes := ResultNotes + #13#10 + '- A szolgáltatás telepítése vagy indítása nem sikerült (' + IntToStr(ResultCode) + '). Részletek: ' + DataDir() + '\logs';
 
   { 3. Thunderbird add-on via policies.json. }
@@ -240,8 +243,12 @@ var
 begin
   if CurPageID <> wpFinished then
     Exit;
-  Text := 'Az EfMailAgent telepítve van, a szolgáltatás fut.' + #13#10 + #13#10 +
-    'Admin felület: http://127.0.0.1:47811/admin' + #13#10 +
+  if ServiceRuns then
+    Text := 'Az EfMailAgent telepítve van, a szolgáltatás fut.'
+  else
+    Text := 'Az EfMailAgent telepítve van, de a szolgáltatás nem indult el.';
+  Text := Text + #13#10 + #13#10 +
+    'Kezelőfelület: Start menü, „EfMailAgent kezelőfelület”' + #13#10 +
     '(a bejelentkezéshez szükséges token: "' + ExpandConstant('{app}') + '\EfMailAgent.exe" print-token)' + #13#10 + #13#10 +
     'A Thunderbird újraindítása szükséges, hogy a bővítmény települjön és megkapja a beállításait.';
   if ResultNotes <> '' then

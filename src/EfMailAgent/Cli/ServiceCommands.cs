@@ -27,19 +27,32 @@ internal static class ServiceCommands
             if (context is null)
                 return ExitCodes.ConfigurationError;
             var (p, u, m, o) = (parse.GetValue(provider), parse.GetValue(baseUrl), parse.GetValue(model), parse.GetValue(outputDir));
+            string? folderProblem = null;
+            if (o is not null)
+            {
+                try
+                {
+                    Directory.CreateDirectory(Path.IsPathRooted(o) ? o : Path.Combine(context.Settings.DataDirectory.Path, o));
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+                {
+                    folderProblem = $"A kimeneti mappa nem hozható létre, ezért nem állítottam be: {o} ({ex.Message}). A CSV fájlok ide kerülnek: {context.Settings.OutputDir}";
+                    o = null;
+                }
+            }
             if (p is not null || u is not null || m is not null || o is not null)
             {
                 var errors = SettingsEditor.Update(context.Settings.SettingsFile, root =>
                 {
                     var llm = SettingsEditor.Section(root, "Llm");
                     if (p is not null)
-                        llm["Provider"] = p.Trim();
+                        SettingsEditor.Set(llm, "Provider", p.Trim());
                     if (u is not null)
-                        llm["BaseUrl"] = u.Trim();
+                        SettingsEditor.Set(llm, "BaseUrl", SettingsValidator.CompleteUrl(u));
                     if (m is not null)
-                        llm["Model"] = m.Trim();
+                        SettingsEditor.Set(llm, "Model", m.Trim());
                     if (o is not null)
-                        SettingsEditor.Section(root, "Paths")["Output"] = o.Trim();
+                        SettingsEditor.Set(SettingsEditor.Section(root, "Paths"), "Output", o.Trim());
                 });
                 if (errors.Count > 0)
                 {
@@ -48,11 +61,16 @@ internal static class ServiceCommands
                         error.WriteLine($"  - {e}");
                     return ExitCodes.ConfigurationError;
                 }
-                if (o is not null)
-                    Directory.CreateDirectory(Path.IsPathRooted(o) ? o : Path.Combine(context.Settings.DataDirectory.Path, o));
+                if (AdminLauncher.IsRunningAsync(context.Settings, CancellationToken.None).GetAwaiter().GetResult())
+                    output.WriteLine("Az EfMailAgent fut: az új beállításokat csak újraindítás után használja.");
             }
             output.WriteLine($"Adatmappa: {context.Settings.DataDirectory.Path}");
             output.WriteLine($"Beállítások: {context.Settings.SettingsFile}");
+            if (folderProblem is not null)
+            {
+                error.WriteLine(folderProblem);
+                return ExitCodes.ConfigurationError;
+            }
             return ExitCodes.Ok;
         });
         root.Subcommands.Add(configure);

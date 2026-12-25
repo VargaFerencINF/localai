@@ -16,7 +16,7 @@ public sealed record ProviderTestResult(bool Ok, string Provider, string Model, 
 /// "Kapcsolat tesztelése": sends one built-in, invented letter through a provider with the settings on the page (saved or
 /// not) and the built-in rule. Nothing gets into the queue or the CSV; only tokens and cost are logged.
 /// </summary>
-public sealed class ProviderTestService(EffectiveSettings settings, JobDatabase database, TimeProvider time, TimeZoneInfo timeZone)
+public sealed class ProviderTestService(EffectiveSettings settings, JobDatabase database, TimeProvider time, TimeZoneInfo timeZone, JobProcessor processor)
 {
     public const string Letter = """
         Tisztelt Partnerünk!
@@ -38,7 +38,9 @@ public sealed class ProviderTestService(EffectiveSettings settings, JobDatabase 
         var model = llm.ModelFor(null);
         ProviderTestResult Failed(string error, long ms = 0) => new(false, llm.Provider, model, error, ms, null, [], null, null, null);
 
-        var problems = SettingsValidator.Validate(copy);
+        var problems = SettingsValidator.Validate(copy).ToList();
+        if (Hosting.ServiceContext.IsWindowsService && llm.ClaudeCli.Path != settings.Settings.Llm.ClaudeCli.Path)
+            problems.Add("A claude.exe helyét szolgáltatásként futó programnál itt nem lehet átírni.");
         if (problems.Count > 0)
             return Failed(string.Join(" ", problems));
         if (EmbeddedSamples.ExtractedFolder("rules") is not { } folder || RuleLoader.LoadAll(folder) is not { } set || set.FindById("eloreendeles") is not { } rule)
@@ -50,13 +52,15 @@ public sealed class ProviderTestService(EffectiveSettings settings, JobDatabase 
         var client = LlmClientFactory.Create(new EffectiveSettings(settings.DataDirectory, copy));
         var log = new LlmCallLog(database);
         var stopwatch = Stopwatch.StartNew();
-        try
-        {
-            var response = await client.CompleteAsync(new LlmRequest
+        var request = new LlmRequest
             {
                 Messages = prompt.Messages, Schema = schema, SchemaName = "proba", Model = model, Temperature = llm.Temperature, NumCtx = llm.NumCtx,
                 Think = llm.Think, Timeout = TimeSpan.FromSeconds(llm.TimeoutSeconds), RuleId = rule.Id, Subject = "Előrendelés (próba)",
-            }, cancellationToken);
+            };
+        try
+        {
+            processor.CheckBudget(client.Provider, llm); // with the limit typed on the page, saved or not
+            var response = await client.CompleteAsync(request, cancellationToken);
             log.Add(new LlmCall(null, client.Provider, model, response.PromptTokens, response.CachedTokens, response.CompletionTokens, response.CostUsd,
                 stopwatch.ElapsedMilliseconds, null, time.GetUtcNow()));
 
@@ -66,8 +70,14 @@ public sealed class ProviderTestService(EffectiveSettings settings, JobDatabase 
             return new ProviderTestResult(true, llm.Provider, model, null, stopwatch.ElapsedMilliseconds, llm.Provider == LlmProviders.Mock ? null : IsExpected(outcome.Rows),
                 outcome.Rows, response.PromptTokens, response.CompletionTokens, response.CostUsd);
         }
+        catch (LlmTransportException ex) when (ex.Kind == LlmErrorKind.BudgetReached)
+        {
+            return Failed($"{ex.Message} A próba is pénzbe kerülne, ezért nem indult el.");
+        }
         catch (LlmTransportException ex)
         {
+            if (ex.Kind is LlmErrorKind.Timeout or LlmErrorKind.ConnectionLost)
+                ex.Billed ??= JobProcessor.Unanswered(llm, client.Provider, request, stopwatch.Elapsed);
             log.Add(new LlmCall(null, client.Provider, model, ex.Billed?.PromptTokens, ex.Billed?.CachedTokens, ex.Billed?.CompletionTokens, ex.Billed?.CostUsd,
                 stopwatch.ElapsedMilliseconds, ex.Kind.ToString(), time.GetUtcNow()));
             return Failed(ex.Message, stopwatch.ElapsedMilliseconds);

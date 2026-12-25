@@ -55,6 +55,8 @@ public sealed class ProviderPauseStore(JobDatabase database)
 
     public void ClearOpenEnded() => Execute("DELETE FROM provider_state WHERE until IS NULL");
 
+    public void ClearKind(LlmErrorKind kind) => Execute($"DELETE FROM provider_state WHERE kind = '{kind}'");
+
     private void Execute(string sql)
     {
         using var connection = database.Open();

@@ -81,7 +81,10 @@ public sealed class SettingsService(EffectiveSettings settings, LlmHealthCache h
             if (current.Server.Port != candidate.Server.Port)
                 restart.Add("a port. Utána a Thunderbird-bővítményt is telepítsd újra (Telepítés a Thunderbirdbe gomb), hogy az új portot használja.");
 
-            WriteFile(update, candidate.Llm);
+            if (Hosting.ServiceContext.IsWindowsService && current.Llm.ClaudeCli.Path != candidate.Llm.ClaudeCli.Path)
+                return new SettingsSaveResult(false, ["A claude.exe helyét szolgáltatásként futó programnál itt nem lehet átírni, mert a szolgáltatás a gép nevében indítaná el. Rendszergazdaként az appsettings.json „ClaudeCli” részében, a „Path” sorban add meg."], [], []);
+            if (WriteFile(current, candidate, update.Port) is { Count: > 0 } fileErrors)
+                return new SettingsSaveResult(false, fileErrors, [], []);
 
             // Live apply: the same AppSettings instance is used everywhere.
             _savedPort = update.Port;
@@ -108,7 +111,7 @@ public sealed class SettingsService(EffectiveSettings settings, LlmHealthCache h
     internal static void ApplyLlm(LlmSettings target, LlmSettingsDto update)
     {
         target.Provider = update.Provider.Trim();
-        target.BaseUrl = update.BaseUrl.Trim();
+        target.BaseUrl = SettingsValidator.CompleteUrl(update.BaseUrl);
         target.Model = update.Model.Trim();
         target.TimeoutSeconds = update.TimeoutSeconds;
         target.Temperature = update.Temperature;
@@ -138,47 +141,41 @@ public sealed class SettingsService(EffectiveSettings settings, LlmHealthCache h
         target.MaxOutputTokens = api.MaxOutputTokens;
         target.MonthlyBudgetUsd = api.MonthlyBudgetUsd;
         if (api is { InputPrice: { } input, OutputPrice: { } output } && target.Model.Length > 0)
-            target.Prices = new(target.Prices) { [target.Model] = new ModelPrice { Input = input, Output = output } };
+        {
+            target.Prices = new(target.Prices);
+            target.SetPrice(target.Model, new ModelPrice { Input = input, Output = output });
+        }
         if (target is CloudApiSettings cloud && api.BaseUrl is { } url)
             cloud.BaseUrl = url.Trim().TrimEnd('/');
     }
 
-    /// <summary>Rewrites only the edited keys; everything else in the file (token, worker settings, unknown keys) stays.</summary>
-    private void WriteFile(SettingsUpdate update, LlmSettings newLlm)
+    /// <summary>
+    /// Writes only what this save changes: a value set meanwhile in the file (by hand or with the configure command) stays, and so
+    /// does everything the page does not know. The result is read back before it replaces the file.
+    /// </summary>
+    private IReadOnlyList<string> WriteFile(AppSettings before, AppSettings after, int port)
     {
-        var path = settings.SettingsFile;
-        var root = (File.Exists(path) ? JsonNode.Parse(File.ReadAllText(path), documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }) : null) as JsonObject
-                   ?? new JsonObject();
-        JsonObject Section(string name) => root[name] as JsonObject ?? (JsonObject)(root[name] = new JsonObject());
+        var (old, now) = (JsonSerializer.SerializeToNode(before)!.AsObject(), JsonSerializer.SerializeToNode(after)!.AsObject());
+        now["Server"]!["Port"] = port;
+        old["Server"]!["Port"] = _savedPort ?? before.Server.Port;
+        return SettingsEditor.Update(settings.SettingsFile, root =>
+        {
+            foreach (var name in new[] { "Llm", "Csv", "Paths", "Server" })
+                Merge(SettingsEditor.Section(root, name), old[name]!.AsObject(), now[name]!.AsObject());
+        });
+    }
 
-        var llm = Section("Llm");
-        llm["Provider"] = update.Llm.Provider.Trim();
-        llm["BaseUrl"] = update.Llm.BaseUrl.Trim();
-        llm["Model"] = update.Llm.Model.Trim();
-        llm["TimeoutSeconds"] = update.Llm.TimeoutSeconds;
-        llm["Temperature"] = update.Llm.Temperature;
-        llm["NumCtx"] = update.Llm.NumCtx;
-        llm["Think"] = update.Llm.Think;
-        llm["MockDir"] = update.Llm.MockDir.Trim();
-        llm["MockDelayMs"] = update.Llm.MockDelayMs;
-        llm["Fallback"] = newLlm.Fallback;
-        llm["LocalProvider"] = newLlm.LocalProvider;
-        llm["ClaudeCli"] = JsonSerializer.SerializeToNode(newLlm.ClaudeCli);
-        llm["ClaudeApi"] = JsonSerializer.SerializeToNode(newLlm.ClaudeApi);
-        llm["ZaiApi"] = JsonSerializer.SerializeToNode(newLlm.ZaiApi);
-        llm["AlibabaApi"] = JsonSerializer.SerializeToNode(newLlm.AlibabaApi);
-        llm["MistralApi"] = JsonSerializer.SerializeToNode(newLlm.MistralApi);
-        var csv = Section("Csv");
-        csv["Delimiter"] = update.Csv.Delimiter;
-        csv["DecimalSeparator"] = update.Csv.DecimalSeparator;
-        csv["Encoding"] = update.Csv.Encoding;
-        csv["LockRetrySeconds"] = update.Csv.LockRetrySeconds;
-        Section("Paths")["Output"] = string.IsNullOrWhiteSpace(update.OutputFolder) ? "output" : update.OutputFolder.Trim();
-        Section("Server")["Port"] = update.Port;
-
-        if (File.Exists(path))
-            File.Copy(path, path + ".bak", overwrite: true);
-        SettingsBootstrapper.WriteAtomic(path, root.ToJsonString(WriteOptions));
+    private static void Merge(JsonObject file, JsonObject old, JsonObject now)
+    {
+        foreach (var (key, value) in now)
+        {
+            if (JsonNode.DeepEquals(old[key], value))
+                continue;
+            if (value is JsonObject section && old[key] is JsonObject oldSection && key != "Prices")
+                Merge(SettingsEditor.Section(file, key), oldSection, section);
+            else
+                SettingsEditor.Set(file, key, value?.DeepClone());
+        }
     }
 
     private static string? CheckWritable(string dir)

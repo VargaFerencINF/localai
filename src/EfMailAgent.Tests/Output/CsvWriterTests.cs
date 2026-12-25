@@ -269,4 +269,20 @@ public class CsvWriterTests : IDisposable
             Matcher = new EfMailAgent.Matching.SubjectMatcher("teszt", 10, true, ["teszt"], null),
         };
     }
+
+    [Fact]
+    public async Task Open_file_is_waited_for_only_once()
+    {
+        var writer = Writer(lockRetry: TimeSpan.FromSeconds(1));
+        var rule = TestRule();
+        var path = (await writer.WriteAsync(rule, Job(), [Row(rule, Simple)], ProcessedAt, null, CancellationToken.None))!.FilePath;
+        using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.True((await writer.WriteAsync(rule, Job("j2"), [Row(rule, Simple)], ProcessedAt, null, CancellationToken.None))!.IsPending);
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            Assert.True((await writer.WriteAsync(rule, Job("j3"), [Row(rule, Simple)], ProcessedAt, null, CancellationToken.None))!.IsPending);
+            Assert.True(watch.ElapsedMilliseconds < 700, $"{watch.ElapsedMilliseconds} ms");
+        }
+        Assert.False((await writer.WriteAsync(rule, Job("j4"), [Row(rule, Simple)], ProcessedAt, null, CancellationToken.None))!.IsPending);
+    }
 }

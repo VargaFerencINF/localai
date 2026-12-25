@@ -134,4 +134,54 @@ public class SettingsBootstrapperTests
         Assert.Equal(tmp.Combine("abs-logs"), settings.LogsDir);
         Assert.Equal(tmp.Combine("rules"), settings.RulesDir);
     }
+
+    private static string Token => new('t', 43);
+
+    private static AppSettings LoadText(TempDir tmp, string json)
+    {
+        var file = tmp.Combine("appsettings.json");
+        File.WriteAllText(file, json);
+        return SettingsBootstrapper.Load(file);
+    }
+
+    [Fact]
+    public void Address_without_a_scheme_is_completed_and_odd_ones_are_refused()
+    {
+        using var tmp = new TempDir();
+        Assert.Equal("http://localhost:11434", LoadText(tmp, $$$"""{"server": {"token": "{{{Token}}}"}, "Llm": {"Provider": "ollama", "BaseUrl": "localhost:11434"}}""").Llm.BaseUrl);
+        Assert.Throws<SettingsLoadException>(() => LoadText(tmp, $$$"""{"Server": {"Token": "{{{Token}}}"}, "Llm": {"Provider": "ollama", "BaseUrl": "ftp://x"}}"""));
+    }
+
+    [Fact]
+    public void Prices_may_have_any_model_name()
+    {
+        using var tmp = new TempDir();
+        var llm = LoadText(tmp, $$$"""{"Server": {"Token": "{{{Token}}}"}, "Llm": {"ZaiApi": {"Prices": {"glm-5.3-flash": {"Input": 1, "Output": 2}, "GLM-5.3-Flash": {"Input": 3, "Output": 4}, "ft:x:y": {"Input": 5, "Output": 6} } } } }""").Llm;
+        Assert.Equal((3m, 5m), (llm.ZaiApi.PriceOf("glm-5.3-FLASH")!.Input, llm.ZaiApi.PriceOf("ft:x:y")!.Input));
+    }
+
+    [Fact]
+    public void Broken_file_names_the_line_and_the_backup()
+    {
+        using var tmp = new TempDir();
+        File.WriteAllText(tmp.Combine("appsettings.json.bak"), "{}");
+        var error = Assert.Throws<SettingsLoadException>(() => LoadText(tmp, "{\n \"Server\": {\n \"Port\": 1 \"Token\": \"x\" } }")).Message;
+        Assert.Contains("3. sor", error);
+        Assert.Contains("appsettings.json.bak", error);
+        Assert.Contains("kétszer", Assert.Throws<SettingsLoadException>(() => LoadText(tmp, """{"Server": {}, "Server": {}}""")).Message);
+    }
+
+    [Fact]
+    public void Missing_output_folder_does_not_stop_the_program_and_first_starts_share_one_token()
+    {
+        using var tmp = new TempDir();
+        var dir = new DataDirectory(tmp.Combine("data"), DataDirectorySource.CommandLine);
+        var tokens = new System.Collections.Concurrent.ConcurrentBag<string>();
+        Parallel.For(0, 6, _ => tokens.Add(SettingsBootstrapper.Initialize(dir, copySampleRules: false).Settings.Settings.Server.Token));
+        Assert.Single(tokens.Distinct());
+
+        File.WriteAllText(tmp.Combine("fajl"), "");
+        Assert.Empty(SettingsEditor.Update(tmp.Combine("data", "appsettings.json"), root => SettingsEditor.Section(root, "Paths")["Output"] = tmp.Combine("fajl", "csv")));
+        Assert.Contains("nem érhető el", SettingsBootstrapper.Initialize(dir, copySampleRules: false).Report.OutputProblem);
+    }
 }

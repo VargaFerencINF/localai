@@ -123,6 +123,7 @@ public static partial class AdminEndpoints
                 version = VersionInfo.Current,
                 dataDir = settings.DataDirectory.Path,
                 outputDir = settings.OutputDir,
+                outputProblem = worker.OutputProblem,
                 llm = new
                 {
                     provider = settings.Settings.Llm.Provider,

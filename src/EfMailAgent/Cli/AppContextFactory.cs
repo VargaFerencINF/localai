@@ -66,6 +66,8 @@ public static class AgentContextFactory
                 settings.SettingsFile, settings.Settings.Llm.Provider);
         else if (report.TokenGenerated)
             log.Warning("A beállításokban nem volt token, új token készült ({SettingsFile}).", settings.SettingsFile);
+        if (report.OutputProblem is not null)
+            log.Warning("{Problem}. A feldolgozás megvárja.", report.OutputProblem);
         if (report.SamplesCopiedFrom is not null)
             log.Information("A szabálymappa üres volt, a mintaszabályok átmásolva innen: {Source}", report.SamplesCopiedFrom);
 

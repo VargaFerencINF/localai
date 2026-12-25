@@ -171,7 +171,15 @@ public abstract class PaidApiSettings
     /// <summary>USD per million tokens, for the cost estimate. Defaults of 2026-12; check them on the price list of the provider.</summary>
     public Dictionary<string, ModelPrice> Prices { get; set; } = [];
 
-    public ModelPrice? PriceOf(string model) => Prices.GetValueOrDefault(model);
+    /// <summary>Model names differ in case only by habit ("GLM-5.3-Flash"), so there is one price for all spellings.</summary>
+    public void SetPrice(string model, ModelPrice price)
+    {
+        foreach (var same in Prices.Keys.Where(k => string.Equals(k, model, StringComparison.OrdinalIgnoreCase)).ToList())
+            Prices.Remove(same);
+        Prices[model] = price;
+    }
+
+    public ModelPrice? PriceOf(string model) => Prices.FirstOrDefault(p => string.Equals(p.Key, model, StringComparison.OrdinalIgnoreCase)).Value;
 }
 
 public sealed class ClaudeApiSettings : PaidApiSettings

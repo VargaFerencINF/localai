@@ -185,4 +185,21 @@ public class ProviderSettingsTests
         Assert.Equal(AttemptResult.PausedByProvider, (await alone.ProcessNextAsync()).Result.Result);
         Assert.NotNull(alone.Processor.ActivePause());
     }
+
+    [Fact]
+    public async Task Value_changed_in_the_file_meanwhile_survives_a_save()
+    {
+        await using var api = await ApiFixture.StartAsync();
+        var admin = new AdminTestClient(api);
+        await admin.LoginAsync();
+        var settings = (await admin.GetJsonAsync("/admin/api/settings")).AsObject();
+        Assert.Equal(200, (await admin.JsonAsync(HttpMethod.Put, "/admin/api/settings", settings)).Status);
+        Assert.Empty(SettingsEditor.Update(api.Settings.SettingsFile, root => SettingsEditor.Section(root, "Llm")["Model"] = "kezzel-irt"));
+
+        settings["csv"]!["lockRetrySeconds"] = 77;
+        Assert.Equal(200, (await admin.JsonAsync(HttpMethod.Put, "/admin/api/settings", settings)).Status);
+
+        var file = SettingsBootstrapper.Load(api.Settings.SettingsFile);
+        Assert.Equal(("kezzel-irt", 77), (file.Llm.Model, file.Csv.LockRetrySeconds));
+    }
 }

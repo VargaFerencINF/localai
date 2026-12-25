@@ -12,9 +12,15 @@ public static class SettingsEditor
     /// <summary>Applies the edits, validates the result and writes it (keeping appsettings.json.bak). Returns Hungarian errors.</summary>
     public static IReadOnlyList<string> Update(string settingsFile, Action<JsonObject> edit)
     {
-        var original = File.Exists(settingsFile) ? File.ReadAllText(settingsFile) : "{}";
-        var root = JsonNode.Parse(original, documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }) as JsonObject
-                   ?? new JsonObject();
+        JsonObject root;
+        try
+        {
+            root = File.Exists(settingsFile) ? SettingsBootstrapper.ReadFile(settingsFile) : new JsonObject();
+        }
+        catch (SettingsLoadException ex)
+        {
+            return ex.Errors;
+        }
         edit(root);
         var text = root.ToJsonString(WriteOptions);
 
@@ -39,5 +45,9 @@ public static class SettingsEditor
         return [];
     }
 
-    public static JsonObject Section(JsonObject root, string name) => root[name] as JsonObject ?? (JsonObject)(root[name] = new JsonObject());
+    public static JsonObject Section(JsonObject root, string name) => SettingsBootstrapper.Child(root, name) as JsonObject ?? (JsonObject)(root[name] = new JsonObject());
+
+    /// <summary>Sets a key whatever its case is in the file.</summary>
+    public static void Set(JsonObject section, string name, JsonNode? value) =>
+        section[section.FirstOrDefault(p => string.Equals(p.Key, name, StringComparison.OrdinalIgnoreCase)).Key ?? name] = value;
 }

@@ -126,7 +126,10 @@ public sealed class AddonInstaller(
         var messages = new List<string>();
         var exitCode = AddonExitCodes.Ok;
 
-        foreach (var installation in locator.FindInstallations())
+        var installations = locator.FindInstallations();
+        if (installations.Count == 0)
+            messages.Add("A Thunderbird nem található ezen a gépen, ezért policies.json bejegyzést nem távolítottam el. Ha máshová van telepítve, add meg a mappáját: --thunderbird-dir <mappa>");
+        foreach (var installation in installations)
         {
             var path = PolicyFile.PolicyPath(installation.InstallDir);
             var content = PolicyFile.Load(path);
@@ -166,11 +169,11 @@ public sealed class AddonInstaller(
             if (!File.Exists(xpi))
                 continue;
             File.Delete(xpi);
-            messages.Add($"Add-on eltávolítva a profilból: {xpi}");
+            messages.Add($"A bővítmény eltávolítva a profilból: {xpi}");
         }
 
-        if (File.Exists(StatePath))
-            File.Delete(StatePath);
+        if (exitCode == AddonExitCodes.Ok && installations.Count > 0 && File.Exists(StatePath))
+            File.Delete(StatePath); // otherwise it still tells where to look
         messages.Add("A bővítmény a Thunderbird profilban a következő indítás után is megmaradhat, de már nem kötelező; " +
                      "a Kiegészítők kezelőjében eltávolítható. A változás a Thunderbird újraindítása után érvényes.");
         return new AddonOperationResult(exitCode, messages);

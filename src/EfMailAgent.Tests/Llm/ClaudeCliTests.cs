@@ -265,4 +265,26 @@ public sealed class ClaudeCliTests : IDisposable
         await monitor.CheckAsync(CancellationToken.None);
         Assert.Null(harness.Processor.ActivePause());
     }
+
+    [Fact]
+    public async Task Child_left_behind_does_not_hold_up_the_answer()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+        var watch = Stopwatch.StartNew();
+        var lines = new List<string>();
+        var exit = await new ProcessRunner().RunAsync(new ProcessRequest("/bin/sh", ["-c", "echo kesz; sleep 30 & exit 0"], _tmp.Path, null, TimeSpan.FromSeconds(20)),
+            line => { lines.Add(line); return true; }, CancellationToken.None);
+        Assert.Equal((0, false, "kesz"), (exit.ExitCode, exit.TimedOut, Assert.Single(lines)));
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), watch.Elapsed.ToString());
+    }
+
+    [Fact]
+    public async Task Failed_preparation_does_not_block_the_next_call()
+    {
+        File.WriteAllText(_tmp.Combine("work"), "nem mappa");
+        await Assert.ThrowsAnyAsync<IOException>(() => Client().CompleteAsync(Request("siker"), CancellationToken.None));
+        File.Delete(_tmp.Combine("work"));
+        Assert.NotEmpty((await Client().CompleteAsync(Request("siker"), CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(20))).Content);
+    }
 }

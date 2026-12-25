@@ -31,7 +31,8 @@ public sealed class DailySummaryService(JobQueue queue, TimeZoneInfo timeZone, T
         while (!stoppingToken.IsCancellationRequested)
         {
             var nowLocal = TimeZoneInfo.ConvertTime(timeProvider.GetUtcNow(), timeZone);
-            var nextMidnight = new DateTimeOffset(nowLocal.Date.AddDays(1), nowLocal.Offset).AddMinutes(1);
+            var tomorrow = nowLocal.Date.AddDays(1);
+            var nextMidnight = new DateTimeOffset(tomorrow, timeZone.GetUtcOffset(tomorrow)).AddMinutes(1); // not today's offset: clocks may change
             try
             {
                 await Task.Delay(nextMidnight - nowLocal, timeProvider, stoppingToken);

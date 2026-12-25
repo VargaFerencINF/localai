@@ -43,7 +43,7 @@ public sealed partial class PromptPackageService(RuleRepository repository, Effe
     private readonly object _lock = new();
 
     // No spaces, control or reserved characters, no leading dot (this also excludes "." and "..").
-    [GeneratedRegex(@"^[\p{L}\p{N}_-][\p{L}\p{N}._-]*$")]
+    [GeneratedRegex(@"^[\p{L}\p{N}_(-](?:[\p{L}\p{N} ._()+,&-]*[\p{L}\p{N}_()-])?$")]
     private static partial Regex SafeSegment();
 
     [GeneratedRegex(@"^\d{8}-\d{6}-\d{3}$")]
@@ -193,7 +193,10 @@ public sealed partial class PromptPackageService(RuleRepository repository, Effe
         if (!apply || changes.Length == 0)
             return new PackageResult(true, false, errors, warnings, changes);
 
-        var backup = SaveBackup();
+        var state = Export("Automatikus mentés csere előtt");
+        if (current.Count > 0 && Read(state, [], out var unreadable) is null)
+            return new PackageResult(false, false, [$"A mostani állapotról készült mentés nem olvasható vissza, ezért semmit nem cseréltem. {unreadable}"], warnings, changes);
+        var backup = SaveBackup(state);
         try
         {
             WriteFiles(target, current.Keys);
@@ -332,14 +335,14 @@ public sealed partial class PromptPackageService(RuleRepository repository, Effe
         File.Move(temp, full, overwrite: true);
     }
 
-    private string SaveBackup()
+    private string SaveBackup(byte[] state)
     {
         Directory.CreateDirectory(BackupDir);
         var at = time.GetUtcNow();
         string name;
         while (File.Exists(Path.Combine(BackupDir, (name = at.ToString("yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture)) + BackupSuffix)))
             at = at.AddMilliseconds(1);
-        File.WriteAllBytes(Path.Combine(BackupDir, name + BackupSuffix), Export("Automatikus mentés csere előtt"));
+        File.WriteAllBytes(Path.Combine(BackupDir, name + BackupSuffix), state);
         foreach (var old in Backups().Skip(MaxBackups))
             File.Delete(Path.Combine(BackupDir, old.Name + BackupSuffix));
         return name;

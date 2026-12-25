@@ -35,7 +35,10 @@ public sealed class OpenAiCompatibleClient(HttpClient httpClient, string baseUrl
         };
 
         var (body, duration) = await PostJsonAsync($"{BaseUrl}/v1/chat/completions", payload, request.Timeout, cancellationToken);
-        var content = RequireString(body["choices"]?[0]?["message"]?["content"], "choices[0].message.content");
+        var choice = (body["choices"] as JsonArray)?.FirstOrDefault();
+        if (choice?["finish_reason"]?.ToString() == "length")
+            throw new LlmTransportException(LlmErrorKind.TooLong, "A válasz nem fért bele a modell kontextusába. Tölts be nagyobb kontextussal (context length) a modellt a szerveren, majd futtasd újra a levelet.");
+        var content = RequireString(choice?["message"]?["content"], "choices[0].message.content");
         var usage = body["usage"];
         var completion = (int?)usage?["completion_tokens"]?.GetValue<long>();
         double? speed = completion is > 0 && duration.TotalSeconds > 0 ? completion.Value / duration.TotalSeconds : null; // includes prompt time
